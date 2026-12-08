@@ -1,6 +1,6 @@
-# HACKUTSAV '27 — NEXT ERA HACKATHON
+# Registration_portal — HACKUTSAV '27
 
-Full-stack participant dashboard for **HACKUTSAV '27** built with React, TypeScript, Vite, and Express.
+Main portal which consists of dashboard, index, all other pages, and DB connection for **HACKUTSAV '27**, scheduled for **19 February 2027** (Participant, HACKCREW Volunteer, and Administrator Command Centers) built with React, TypeScript, Vite, and Express.
 
 ## Running Locally
 
