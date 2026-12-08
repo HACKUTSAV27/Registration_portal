@@ -1,0 +1,213 @@
+import React from 'react';
+import type { Participant } from '../types/dashboard';
+import { HackUtsavLogo, IconBell, IconMenu } from './HudIcons';
+
+export interface DashboardHeaderProps {
+  participant?: Participant;
+  brandTitle?: string;
+  brandSubtitle?: string;
+  userName?: string;
+  userRole?: string;
+  userAvatarUrl?: string;
+  showNotifications?: boolean;
+  unreadCount: number;
+  onToggleMobileMenu: () => void;
+  onToggleNotifications: () => void;
+  onGoProfile: () => void;
+}
+
+export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
+  participant,
+  brandTitle = "HACKUTSAV '27",
+  brandSubtitle,
+  userName,
+  userRole,
+  userAvatarUrl,
+  showNotifications = true,
+  unreadCount,
+  onToggleMobileMenu,
+  onToggleNotifications,
+  onGoProfile,
+}) => {
+  const displayName = userName ?? participant?.name ?? 'USER';
+  const displayRole = userRole ?? participant?.role ?? '';
+  const displayAvatar = userAvatarUrl ?? participant?.avatarUrl ?? '';
+  return (
+    <header
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 40,
+        height: 'var(--hu-header-height)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '12px',
+        padding: '0 20px',
+        background: 'linear-gradient(180deg, rgba(14, 4, 7, 0.94) 0%, rgba(5, 5, 6, 0.88) 100%)',
+        borderBottom: '1px solid rgba(181, 18, 42, 0.42)',
+        backdropFilter: 'blur(10px)',
+        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.75)',
+      }}
+    >
+      {/* Left: Mobile Drawer Button + Brand */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+        <button
+          type="button"
+          className="hu-mobile-menu-btn"
+          onClick={onToggleMobileMenu}
+          aria-label="Open navigation menu"
+          style={{
+            background: 'rgba(48, 0, 9, 0.65)',
+            border: '1px solid rgba(181, 18, 42, 0.5)',
+            color: '#D8D2C5',
+            width: '38px',
+            height: '38px',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          <IconMenu size={19} />
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          <HackUtsavLogo size={36} />
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="hu-metallic-text"
+              style={{
+                fontSize: 'clamp(0.88rem, 1.5vw, 1.12rem)',
+                fontWeight: 800,
+                letterSpacing: '0.16em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {brandTitle}
+            </div>
+            {brandSubtitle && (
+              <div
+                style={{
+                  fontSize: '0.54rem',
+                  fontWeight: 600,
+                  letterSpacing: '0.18em',
+                  color: '#B5122A',
+                  marginTop: '2px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {brandSubtitle}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Notification Bell + User Identity */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+        {showNotifications && (
+          <button
+            type="button"
+            onClick={onToggleNotifications}
+            aria-label={`Notifications (${unreadCount} unread)`}
+            style={{
+              position: 'relative',
+              width: '40px',
+              height: '40px',
+              display: 'grid',
+              placeItems: 'center',
+              background: 'rgba(20, 5, 9, 0.82)',
+              border: '1px solid rgba(181, 18, 42, 0.5)',
+              color: '#D8D2C5',
+              cursor: 'pointer',
+              clipPath: 'polygon(0 6px, 6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%)',
+              transition: 'border-color 180ms ease, box-shadow 180ms ease',
+            }}
+          >
+            <IconBell size={18} />
+            {unreadCount > 0 && (
+              <span
+                className="hu-tabular"
+                style={{
+                  position: 'absolute',
+                  top: '4px',
+                  right: '4px',
+                  minWidth: '16px',
+                  height: '16px',
+                  padding: '0 4px',
+                  background: '#E11D38',
+                  color: '#F3EFE8',
+                  fontSize: '0.56rem',
+                  fontWeight: 800,
+                  display: 'grid',
+                  placeItems: 'center',
+                  boxShadow: '0 0 10px rgba(225, 29, 56, 0.9)',
+                }}
+              >
+                {unreadCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onGoProfile}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '5px 10px 5px 6px',
+            background: 'rgba(18, 5, 8, 0.78)',
+            border: '1px solid rgba(216, 210, 197, 0.2)',
+            cursor: 'pointer',
+            clipPath: 'polygon(0 6px, 6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%)',
+            textAlign: 'left',
+          }}
+        >
+          <img
+            src={displayAvatar}
+            alt={displayName}
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '50%',
+              objectFit: 'cover',
+              border: '1px solid rgba(181, 18, 42, 0.72)',
+              flexShrink: 0,
+            }}
+          />
+          <div className="hu-header-user-meta" style={{ minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                color: '#D8D2C5',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {displayName}
+            </div>
+            <div
+              style={{
+                fontSize: '0.56rem',
+                fontWeight: 500,
+                letterSpacing: '0.12em',
+                color: '#99969A',
+                marginTop: '2px',
+                maxWidth: '190px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {displayRole}
+            </div>
+          </div>
+        </button>
+      </div>
+    </header>
+  );
+};

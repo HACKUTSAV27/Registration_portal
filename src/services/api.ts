@@ -1,0 +1,372 @@
+import type {
+  AdminDashboardPayload,
+  AdminProfile,
+  Announcement,
+  ContactTicket,
+  DashboardPayload,
+  FoodItem,
+  Participant,
+  ParticipantRequest,
+  PaymentInfo,
+  ScheduleItem,
+  SharedEventTimer,
+  TeamInfo,
+  VolunteerDashboardPayload,
+  VolunteerProfile,
+} from '../types/dashboard';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options?.headers ?? {}),
+    },
+    ...options,
+  });
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    let code: string | undefined;
+    try {
+      const err = (await res.json()) as { error?: string; code?: string };
+      if (err.error) message = err.error;
+      if (err.code) code = err.code;
+    } catch {
+      // ignore json parse failure
+    }
+    const error = new Error(message) as Error & { status?: number; code?: string };
+    error.status = res.status;
+    error.code = code;
+    throw error;
+  }
+
+  return (await res.json()) as T;
+}
+
+export interface RegisterParticipantPayload {
+  name: string;
+  email: string;
+  password: string;
+  phone: string;
+  college: string;
+  branch: string;
+  year: string;
+  role: string;
+  teamMode: 'create' | 'join';
+  teamName?: string;
+  domain?: string;
+  projectName?: string;
+  teamCode?: string;
+}
+
+export interface SessionStatus {
+  participant: boolean;
+  volunteer: boolean;
+  admin: boolean;
+  adminMustChangePassword: boolean;
+}
+
+export const api = {
+  // ---------------- SHARED SESSION & TIMER ----------------
+  getSession: () => request<SessionStatus>('/api/session'),
+
+  getTimer: () => request<SharedEventTimer>('/api/timer'),
+
+  getDashboard: () => request<DashboardPayload>('/api/dashboard'),
+
+  updateParticipant: (payload: Partial<Participant>) =>
+    request<{ participant: Participant; team: TeamInfo }>('/api/participant', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  uploadAvatar: async (blob: Blob): Promise<{ participant: Participant; team: TeamInfo }> => {
+    const res = await fetch('/api/profile/avatar', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': blob.type || 'image/webp',
+      },
+      body: blob,
+    });
+    if (!res.ok) {
+      let message = `Avatar upload failed (${res.status})`;
+      try {
+        const err = (await res.json()) as { error?: string };
+        if (err.error) message = err.error;
+      } catch {
+        // ignore parse failure
+      }
+      throw new Error(message);
+    }
+    return (await res.json()) as { participant: Participant; team: TeamInfo };
+  },
+
+  deleteAvatar: () =>
+    request<{ participant: Participant; team: TeamInfo }>('/api/profile/avatar', {
+      method: 'DELETE',
+    }),
+
+  updateTeam: (
+    payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
+  ) =>
+    request<{ team: TeamInfo }>('/api/team', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  addTeamMember: (payload: { name: string; role: string; email: string }) =>
+    request<{ team: TeamInfo }>('/api/team/members', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  submitPayment: (payload: { transactionRef: string; method: string; note?: string }) =>
+    request<{ payment: PaymentInfo }>('/api/payment/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  toggleScheduleBookmark: (id: string) =>
+    request<{ schedule: ScheduleItem[] }>(`/api/schedule/${id}/bookmark`, {
+      method: 'PATCH',
+    }),
+
+  toggleFoodConfirm: (id: string) =>
+    request<{ foodSchedule: FoodItem[] }>(`/api/food/${id}/confirm`, {
+      method: 'PATCH',
+    }),
+
+  markAnnouncementRead: (id: string) =>
+    request<{ announcements: Announcement[] }>(`/api/announcements/${id}/read`, {
+      method: 'PATCH',
+    }),
+
+  markAllAnnouncementsRead: () =>
+    request<{ announcements: Announcement[] }>('/api/announcements/read-all', {
+      method: 'POST',
+    }),
+
+  submitContactTicket: (payload: { subject: string; category: string; message: string }) =>
+    request<{ contactTickets: ContactTicket[]; created: ContactTicket }>('/api/contact', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  submitParticipantRequest: (payload: { category: string; message: string }) =>
+    request<{ participantRequests: ParticipantRequest[]; created: ParticipantRequest }>('/api/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () =>
+    request<{ authenticated: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
+  login: (payload: { email: string; password: string }) =>
+    request<{ authenticated: boolean; dashboard: DashboardPayload }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  registerParticipant: (payload: RegisterParticipantPayload) =>
+    request<{ authenticated: boolean; dashboard: DashboardPayload }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // ---------------- VOLUNTEER (HACKCREW) ----------------
+  volunteerLogin: (payload: { email: string; password: string }) =>
+    request<{ authenticated: boolean; dashboard: VolunteerDashboardPayload }>('/api/volunteer/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  volunteerLogout: () =>
+    request<{ authenticated: boolean }>('/api/volunteer/logout', {
+      method: 'POST',
+    }),
+
+  getVolunteerDashboard: () => request<VolunteerDashboardPayload>('/api/volunteer/dashboard'),
+
+  updateVolunteerProfile: (payload: { name?: string; email?: string; phone?: string; bio?: string }) =>
+    request<{ volunteer: VolunteerProfile }>('/api/volunteer/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  uploadVolunteerAvatar: async (blob: Blob): Promise<{ volunteer: VolunteerProfile }> => {
+    const res = await fetch('/api/volunteer/avatar', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': blob.type || 'image/webp' },
+      body: blob,
+    });
+    if (!res.ok) {
+      let message = `Avatar upload failed (${res.status})`;
+      try {
+        const err = (await res.json()) as { error?: string };
+        if (err.error) message = err.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(message);
+    }
+    return (await res.json()) as { volunteer: VolunteerProfile };
+  },
+
+  deleteVolunteerAvatar: () =>
+    request<{ volunteer: VolunteerProfile }>('/api/volunteer/avatar', {
+      method: 'DELETE',
+    }),
+
+  // ---------------- ADMIN ----------------
+  adminLogin: (payload: { username: string; password: string }) =>
+    request<{ authenticated: boolean; mustChangePassword: boolean; admin: AdminProfile }>(
+      '/api/admin/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminLogout: () =>
+    request<{ authenticated: boolean }>('/api/admin/logout', {
+      method: 'POST',
+    }),
+
+  getAdminMe: () =>
+    request<{ authenticated: boolean; mustChangePassword: boolean; admin: AdminProfile }>(
+      '/api/admin/me'
+    ),
+
+  changeAdminPassword: (payload: { currentPassword: string; newPassword: string }) =>
+    request<{ ok: boolean; mustChangePassword: boolean; admin: AdminProfile }>(
+      '/api/admin/change-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  getAdminDashboard: () => request<AdminDashboardPayload>('/api/admin/dashboard'),
+
+  updateAdminProfile: (payload: { name?: string; email?: string; phone?: string }) =>
+    request<{ admin: AdminProfile }>('/api/admin/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  timerStart: () => request<{ eventTimer: SharedEventTimer }>('/api/admin/timer/start', { method: 'POST' }),
+  timerStop: () => request<{ eventTimer: SharedEventTimer }>('/api/admin/timer/stop', { method: 'POST' }),
+  timerResume: () => request<{ eventTimer: SharedEventTimer }>('/api/admin/timer/resume', { method: 'POST' }),
+  timerReset: () => request<{ eventTimer: SharedEventTimer }>('/api/admin/timer/reset', { method: 'POST' }),
+  timerSetDuration: (payload: { hours?: number; minutes?: number; durationSeconds?: number }) =>
+    request<{ eventTimer: SharedEventTimer }>('/api/admin/timer/duration', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminTeam: (
+    id: string,
+    payload: { registrationStatus?: 'Confirmed' | 'Pending'; tableNumber?: string; mentorAssigned?: string }
+  ) =>
+    request<AdminDashboardPayload>(`/api/admin/teams/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminParticipant: (
+    id: string,
+    payload: { status?: 'Confirmed' | 'Pending'; checkInStatus?: 'Not Checked In' | 'Pre-Verified' | 'Checked In' }
+  ) =>
+    request<AdminDashboardPayload>(`/api/admin/participants/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminPayment: (id: string, payload: { status: string; evidenceNote: string }) =>
+    request<AdminDashboardPayload>(`/api/admin/payments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  createScheduleItem: (payload: Omit<ScheduleItem, 'id' | 'bookmarked'>) =>
+    request<{ schedule: ScheduleItem[] }>('/api/admin/schedule', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateScheduleItem: (id: string, payload: Partial<ScheduleItem>) =>
+    request<{ schedule: ScheduleItem[] }>(`/api/admin/schedule/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteScheduleItem: (id: string) =>
+    request<{ schedule: ScheduleItem[] }>(`/api/admin/schedule/${id}`, {
+      method: 'DELETE',
+    }),
+
+  updateParticipantRequest: (
+    id: string,
+    payload: { status?: ParticipantRequest['status']; adminNote?: string }
+  ) =>
+    request<{ requests: ParticipantRequest[] }>(`/api/admin/requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  updateContactMessage: (
+    id: string,
+    payload: { read?: boolean; status?: ContactTicket['status']; reply?: string }
+  ) =>
+    request<{ contactMessages: ContactTicket[] }>(`/api/admin/contacts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  createAnnouncement: (payload: { title: string; message: string; priority: string; category: string }) =>
+    request<{ announcements: Announcement[] }>('/api/admin/announcements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAnnouncement: (id: string, payload: Partial<Announcement>) =>
+    request<{ announcements: Announcement[] }>(`/api/admin/announcements/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteAnnouncement: (id: string) =>
+    request<{ announcements: Announcement[] }>(`/api/admin/announcements/${id}`, {
+      method: 'DELETE',
+    }),
+
+  createVolunteer: (payload: {
+    username: string;
+    password: string;
+    name: string;
+    role: string;
+    email?: string;
+    phone?: string;
+    responsibilities?: string;
+    shift?: string;
+    zone?: string;
+  }) =>
+    request<{ volunteers: VolunteerProfile[] }>('/api/admin/volunteers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateVolunteer: (
+    id: string,
+    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>>
+  ) =>
+    request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};

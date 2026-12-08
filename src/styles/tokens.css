@@ -1,0 +1,55 @@
+:root {
+  /* Core Identity Palette */
+  --hu-obsidian: #050506;
+  --hu-obsidian-elevated: #0b0709;
+  --hu-burgundy: #300009;
+  --hu-burgundy-soft: rgba(48, 0, 9, 0.56);
+  --hu-crimson: #b5122a;
+  --hu-crimson-bright: #e11d38;
+  --hu-crimson-deep: #6b0817;
+  --hu-crimson-glow: rgba(181, 18, 42, 0.45);
+  --hu-cream-silver: #d8d2c5;
+  --hu-silver-highlight: #f3efe8;
+  --hu-muted-silver: #99969a;
+  --hu-dim-silver: #5e5b60;
+
+  /* Semantic Status Tokens (Harmonized with Crimson Metallic) */
+  --hu-status-confirmed: #4ade80;
+  --hu-status-confirmed-border: rgba(216, 210, 197, 0.45);
+  --hu-status-pending: #e5a93c;
+  --hu-status-pending-border: rgba(229, 169, 60, 0.5);
+  --hu-status-rejected: #e11d38;
+  --hu-status-rejected-border: rgba(225, 29, 56, 0.65);
+
+  /* Gradients */
+  --hu-grad-silver: linear-gradient(180deg, #f3efe8 0%, #d8d2c5 55%, #99969a 100%);
+  --hu-grad-crimson: linear-gradient(135deg, #e11d38 0%, #b5122a 50%, #520410 100%);
+  --hu-grad-surface: linear-gradient(
+    155deg,
+    rgba(26, 6, 11, 0.84) 0%,
+    rgba(8, 5, 7, 0.9) 60%,
+    rgba(5, 5, 6, 0.95) 100%
+  );
+  --hu-grad-border: linear-gradient(
+    135deg,
+    rgba(216, 210, 197, 0.34) 0%,
+    rgba(181, 18, 42, 0.6) 50%,
+    rgba(48, 0, 9, 0.85) 100%
+  );
+
+  /* Typography */
+  --hu-font: 'Orbitron', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Layout & Geometry */
+  --hu-sidebar-width: 256px;
+  --hu-header-height: 70px;
+  --hu-chamfer-sm: 8px;
+  --hu-chamfer-md: 14px;
+  --hu-chamfer-lg: 18px;
+
+  /* Shadows */
+  --hu-shadow-card: 0 18px 42px -18px rgba(0, 0, 0, 0.92),
+    0 0 28px -12px rgba(181, 18, 42, 0.25);
+  --hu-shadow-glow: 0 0 24px rgba(181, 18, 42, 0.35),
+    inset 0 1px 0 rgba(216, 210, 197, 0.14);
+}
