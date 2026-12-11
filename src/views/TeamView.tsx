@@ -1,10 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { TeamInfo, TeamMember } from '../types/dashboard';
 import { IconClose, IconTeam } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { StatusIndicator } from '../components/StatusIndicator';
 import { buildDefaultAvatarUrl } from '../utils/avatar';
+
+function getSafeExternalUrl(raw?: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface TeamViewProps {
   team: TeamInfo;
@@ -28,6 +38,14 @@ export const TeamView: React.FC<TeamViewProps> = ({ team, onUpdateTeam, onAddMem
   const [memberEmail, setMemberEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+
+  useEffect(() => {
+    setName(team.name);
+    setDomain(team.domain);
+    setProjectName(team.projectName);
+    setProjectSummary(team.projectSummary);
+    setRepoUrl(team.repoUrl);
+  }, [team.name, team.domain, team.projectName, team.projectSummary, team.repoUrl]);
 
   const handleSaveTeam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,7 +198,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ team, onUpdateTeam, onAddMem
               />
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '12px' }}>
-              {m.skills.map((skill) => (
+              {(Array.isArray(m.skills) ? m.skills : []).map((skill) => (
                 <span
                   key={skill}
                   style={{
@@ -288,26 +306,30 @@ export const TeamView: React.FC<TeamViewProps> = ({ team, onUpdateTeam, onAddMem
                   <span style={{ color: '#D8D2C5' }}>{selectedMember.branch}</span>
                 </div>
               )}
-              {selectedMember.github && (
-                <div>
-                  <span style={{ color: '#99969A', fontSize: '0.6rem', letterSpacing: '0.12em' }}>GITHUB: </span>
-                  <a
-                    href={selectedMember.github}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ color: '#E11D38', textDecoration: 'underline' }}
-                  >
-                    {selectedMember.github}
-                  </a>
-                </div>
-              )}
+              {(() => {
+                const safeGithub = getSafeExternalUrl(selectedMember.github);
+                if (!safeGithub) return null;
+                return (
+                  <div>
+                    <span style={{ color: '#99969A', fontSize: '0.6rem', letterSpacing: '0.12em' }}>GITHUB: </span>
+                    <a
+                      href={safeGithub}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#E11D38', textDecoration: 'underline' }}
+                    >
+                      {safeGithub}
+                    </a>
+                  </div>
+                );
+              })()}
               {selectedMember.bio && (
                 <p style={{ margin: '4px 0 0', color: 'rgba(216,210,197,0.82)', lineHeight: 1.5 }}>
                   {selectedMember.bio}
                 </p>
               )}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
-                {selectedMember.skills.map((skill) => (
+                {(Array.isArray(selectedMember.skills) ? selectedMember.skills : []).map((skill) => (
                   <span
                     key={skill}
                     style={{

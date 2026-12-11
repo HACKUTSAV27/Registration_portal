@@ -2,22 +2,44 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import cors from 'cors';
-import express, { type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import {
-  AVATARS_DIR,
-  computeLiveTimerSnapshot,
-  createAvatarSvg,
-  readDb,
+  deleteAvatarObject,
+  downloadAvatarObject,
+  sbDelete,
+  sbHealthCheck,
+  sbInsert,
+  sbSelect,
+  sbSelectSingle,
+  sbUpdate,
+  SupabaseError,
+  uploadAvatarObject,
+} from './data/supabaseClient.js';
+import {
+  bootstrapSupabaseStore,
+  buildAdminDashboardPayload,
+  buildParticipantDashboardPayload,
+  buildVolunteerDashboardPayload,
+  type DbAnnouncementRow,
+  type DbContactMessageRow,
+  type DbEventTimerRow,
+  type DbGatewayAccountRow,
+  type DbMealSlotRow,
+  type DbParticipantRequestRow,
+  type DbPaymentRow,
+  type DbScheduleRow,
+  type DbSessionRow,
+  type DbTeamMemberRow,
+  type DbTeamRow,
+  type DbUserRow,
+  fullNameOf,
+  getLiveEventTimer,
+  mapUiPaymentStatusToDb,
+  participantCodeOf,
   sanitizeAdmin,
   sanitizeVolunteer,
-  type StoreSchema,
-  type StoredParticipantAccount,
-  toAdminPayload,
-  toParticipantPayloadForAccount,
-  toPublicPayload,
-  toVolunteerPayload,
-  writeDb,
-} from './data/store.js';
+  splitFullName,
+} from './data/supabaseStore.js';
 import {
   clearHttpOnlyCookie,
   createLoginRateLimiter,
@@ -32,32 +54,100 @@ import {
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
-const ADMIN_KEY = process.env.HACKUTSAV_ADMIN_KEY || 'HU27-ADMIN-KEY';
+const ADMIN_KEY = process.env.HACKUTSAV_ADMIN_KEY || '';
 const ADMIN_COOKIE = 'hu_admin_sid';
 const VOLUNTEER_COOKIE = 'hu_volunteer_sid';
 const PARTICIPANT_COOKIE = 'hu_participant_sid';
+const GATEWAY_COOKIE = 'hu_gateway_sid';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-app.use(cors());
+const allowedOrigin = process.env.CORS_ORIGIN || '';
+const allowedOriginList = allowedOrigin
+  ? allowedOrigin.split(',').map((o) => o.trim()).filter(Boolean)
+  : [];
+
+app.use(
+  cors({
+    origin: allowedOriginList.length > 0 ? allowedOriginList : false,
+    credentials: true,
+  })
+);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' https://accounts.google.com/gsi/client",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https://lh3.googleusercontent.com",
+      "connect-src 'self' https://accounts.google.com",
+      "frame-src https://accounts.google.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
+  );
+
+  // Same-origin CSRF protection for state-changing requests
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) {
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      const host = req.headers.host || '';
+      const sameHost =
+        originHeader === `http://${host}` || originHeader === `https://${host}`;
+      const explicitlyAllowed = allowedOriginList.includes(originHeader);
+      const devProxyOrigin =
+        process.env.NODE_ENV !== 'production' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]):(3001|417\d|517\d)$/.test(originHeader);
+      if (!sameHost && !explicitlyAllowed && !devProxyOrigin) {
+        res.status(403).json({ error: 'Forbidden: cross-site request origin rejected.' });
+        return;
+      }
+    }
+  }
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
+const gatewayLoginLimiter = createLoginRateLimiter(10, 15 * 60 * 1000);
 const adminLoginLimiter = createLoginRateLimiter(5, 15 * 60 * 1000);
 const volunteerLoginLimiter = createLoginRateLimiter(8, 15 * 60 * 1000);
 const participantLoginLimiter = createLoginRateLimiter(10, 15 * 60 * 1000);
+const registerLimiter = createLoginRateLimiter(8, 15 * 60 * 1000);
+const passwordChangeLimiter = createLoginRateLimiter(5, 15 * 60 * 1000);
+const supportLimiter = createLoginRateLimiter(15, 15 * 60 * 1000);
+const uploadLimiter = createLoginRateLimiter(20, 15 * 60 * 1000);
+
+const paramStr = (val: string | string[] | undefined): string =>
+  (Array.isArray(val) ? val[0] : val) ?? '';
+
+const asyncHandler =
+  (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
 
 // SSE subscribers for real-time timer & data propagation
 const sseClients = new Set<Response>();
 
-function broadcastTimer(): void {
-  const db = readDb();
-  const snapshot = computeLiveTimerSnapshot(db.eventTimer);
-  const data = `event: timer\ndata: ${JSON.stringify(snapshot)}\n\n`;
-  for (const client of sseClients) {
-    try {
-      client.write(data);
-    } catch {
-      sseClients.delete(client);
+async function broadcastTimer(): Promise<void> {
+  try {
+    const snapshot = await getLiveEventTimer();
+    const data = `event: timer\ndata: ${JSON.stringify(snapshot)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(data);
+      } catch {
+        sseClients.delete(client);
+      }
     }
+  } catch {
+    // ignore broadcast errors
   }
 }
 
@@ -103,146 +193,199 @@ function detectImageFormat(buf: Buffer): DetectedImage | null {
   return null;
 }
 
-function removeAvatarFile(filename: string | undefined): void {
-  if (!filename) return;
-  const safeName = path.basename(filename);
-  const fullPath = path.join(AVATARS_DIR, safeName);
-  if (fullPath.startsWith(AVATARS_DIR) && fs.existsSync(fullPath)) {
-    try {
-      fs.unlinkSync(fullPath);
-    } catch {
-      // ignore cleanup error
+function sanitizeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
     }
+    return null;
+  } catch {
+    return null;
   }
 }
 
-function cookieNameForRole(role: 'admin' | 'volunteer' | 'participant'): string {
+function cookieNameForRole(role: 'admin' | 'volunteer' | 'participant' | 'gateway'): string {
   if (role === 'admin') return ADMIN_COOKIE;
   if (role === 'volunteer') return VOLUNTEER_COOKIE;
+  if (role === 'gateway') return GATEWAY_COOKIE;
   return PARTICIPANT_COOKIE;
 }
 
-function getSessionFromCookie(
-  db: StoreSchema,
-  req: express.Request,
-  role: 'admin' | 'volunteer' | 'participant'
-): string | null {
+async function getSessionFromCookie(
+  req: Request,
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway'
+): Promise<{ subjectId: string; userId: number | null } | null> {
   const cookies = parseCookies(req);
-  const cookieName = cookieNameForRole(role);
-  const raw = cookies[cookieName];
+  const raw = cookies[cookieNameForRole(role)];
   if (!raw) return null;
   const hash = hashSessionToken(raw);
-  const now = Date.now();
-  const match = db.sessions.find((s) => s.role === role && s.tokenHash === hash && s.expiresAt > now);
-  return match ? match.subjectId : null;
+  const nowIso = new Date().toISOString();
+  const match = await sbSelectSingle<DbSessionRow>(
+    'user_sessions',
+    `token_hash=eq.${encodeURIComponent(hash)}&role=eq.${role}&expires_at=gt.${encodeURIComponent(nowIso)}&select=*`
+  );
+  if (!match) return null;
+  return { subjectId: match.subject_id, userId: match.user_id };
 }
 
-function createRoleSession(
-  db: StoreSchema,
-  res: express.Response,
-  role: 'admin' | 'volunteer' | 'participant',
-  subjectId: string
-): void {
+async function createRoleSession(
+  res: Response,
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway',
+  subjectId: string,
+  userId: number | null
+): Promise<void> {
   const now = Date.now();
-  db.sessions = db.sessions.filter((s) => s.expiresAt > now);
+  const nowIso = new Date(now).toISOString();
+  await sbDelete('user_sessions', `expires_at=lte.${encodeURIComponent(nowIso)}`).catch(() => {});
   const rawToken = generateSessionToken();
-  db.sessions.push({
-    tokenHash: hashSessionToken(rawToken),
+  await sbInsert('user_sessions', {
+    token_hash: hashSessionToken(rawToken),
     role,
-    subjectId,
-    expiresAt: now + SESSION_TTL_MS,
+    subject_id: subjectId,
+    user_id: userId,
+    expires_at: new Date(now + SESSION_TTL_MS).toISOString(),
   });
   setHttpOnlyCookie(res, cookieNameForRole(role), rawToken);
 }
 
-function clearRoleSession(
-  db: StoreSchema,
-  req: express.Request,
-  res: express.Response,
-  role: 'admin' | 'volunteer' | 'participant'
-): void {
+async function clearRoleSession(
+  req: Request,
+  res: Response,
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway'
+): Promise<void> {
   const cookies = parseCookies(req);
   const cookieName = cookieNameForRole(role);
   const raw = cookies[cookieName];
   if (raw) {
     const hash = hashSessionToken(raw);
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== hash);
+    await sbDelete('user_sessions', `token_hash=eq.${encodeURIComponent(hash)}`).catch(() => {});
   }
   clearHttpOnlyCookie(res, cookieName);
 }
 
-function requireParticipantAuth(
-  req: express.Request,
-  res: express.Response
-): { db: StoreSchema; account: StoredParticipantAccount } | null {
-  const db = readDb();
-  const participantId = getSessionFromCookie(db, req, 'participant');
-  if (!participantId) {
+async function logAuthAttempt(
+  userId: number | null,
+  emailAttempted: string,
+  status: 'success' | 'already_logged_in' | 'login_failed',
+  req: Request
+): Promise<void> {
+  await sbInsert('auth_login_logs', {
+    user_id: userId,
+    email_attempted: emailAttempted.slice(0, 255),
+    status,
+    ip_address: (req.ip || req.socket.remoteAddress || '').slice(0, 45),
+  }).catch(() => {});
+}
+
+async function requireParticipantAuth(
+  req: Request,
+  res: Response
+): Promise<DbUserRow | null> {
+  const session = await getSessionFromCookie(req, 'participant');
+  if (!session || !session.userId) {
     res.status(401).json({ error: 'Participant authentication required.' });
     return null;
   }
-  const account = db.participantAccounts.find((a) => a.id === participantId);
-  if (!account) {
+  const user = await sbSelectSingle<DbUserRow>(
+    'users',
+    `user_id=eq.${session.userId}&role=eq.participant&select=*`
+  );
+  if (!user) {
     res.status(401).json({ error: 'Participant session invalid or expired.' });
     return null;
   }
-  return { db, account };
+  return user;
 }
 
-function isAdminRequest(req: express.Request, db: StoreSchema): boolean {
+async function isAdminRequest(req: Request): Promise<boolean> {
   const header = req.header('x-admin-key');
-  if (header && header === ADMIN_KEY) return true;
-  return Boolean(getSessionFromCookie(db, req, 'admin'));
+  if (ADMIN_KEY && header) {
+    const a = Buffer.from(header);
+    const b = Buffer.from(ADMIN_KEY);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  const sess = await getSessionFromCookie(req, 'admin');
+  return Boolean(sess);
 }
 
-function requireAdminAuth(
-  req: express.Request,
-  res: express.Response,
+async function requireAdminAuth(
+  req: Request,
+  res: Response,
   requirePasswordChanged = true
-): StoreSchema | null {
-  const db = readDb();
-  const adminSubject = getSessionFromCookie(db, req, 'admin');
-  if (!adminSubject) {
+): Promise<DbUserRow | null> {
+  const session = await getSessionFromCookie(req, 'admin');
+  if (!session || !session.userId) {
     res.status(401).json({ error: 'Administrator authentication required.' });
     return null;
   }
-  if (requirePasswordChanged && db.adminAccount.mustChangePassword) {
+  const admin = await sbSelectSingle<DbUserRow>(
+    'users',
+    `user_id=eq.${session.userId}&role=eq.admin&select=*`
+  );
+  if (!admin) {
+    res.status(401).json({ error: 'Administrator session invalid or expired.' });
+    return null;
+  }
+  if (requirePasswordChanged && admin.must_change_password) {
     res.status(403).json({
       error: 'Initial password change required before accessing administrator modules.',
       code: 'PASSWORD_CHANGE_REQUIRED',
     });
     return null;
   }
-  return db;
+  return admin;
 }
 
-function requireVolunteerAuth(
-  req: express.Request,
-  res: express.Response
-): { db: StoreSchema; volunteerId: string } | null {
-  const db = readDb();
-  const volunteerId = getSessionFromCookie(db, req, 'volunteer');
-  if (!volunteerId) {
+async function requireVolunteerAuth(
+  req: Request,
+  res: Response
+): Promise<DbUserRow | null> {
+  const session = await getSessionFromCookie(req, 'volunteer');
+  if (!session || !session.userId) {
     res.status(401).json({ error: 'Volunteer authentication required.' });
     return null;
   }
-  const volunteer = db.volunteers.find((v) => v.id === volunteerId);
+  const volunteer = await sbSelectSingle<DbUserRow>(
+    'users',
+    `user_id=eq.${session.userId}&role=eq.volunteer&select=*`
+  );
   if (!volunteer || !volunteer.active) {
-    res.status(403).json({ error: 'Volunteer account is inactive or unauthorized.' });
+    await clearRoleSession(req, res, 'volunteer');
+    res.status(403).json({
+      error: 'Your volunteer privileges have been demoted. Only the HackUtsav landing page is accessible.',
+      demoted: true,
+    });
     return null;
   }
-  return { db, volunteerId };
+  return volunteer;
 }
 
 // ============================================================================
 // HEALTH, REAL-TIME EVENTS & SHARED READ-ONLY TIMER
 // ============================================================================
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'hackutsav-27-api', timestamp: new Date().toISOString() });
-});
+app.get(
+  '/api/health',
+  asyncHandler(async (_req, res) => {
+    const dbOk = await sbHealthCheck();
+    res.status(dbOk ? 200 : 503).json({
+      ok: dbOk,
+      service: 'hackutsav-27-api',
+      db: 'supabase',
+      timestamp: new Date().toISOString(),
+    });
+  })
+);
 
 app.get('/api/events', (req, res) => {
+  if (sseClients.size >= 500) {
+    res.status(503).json({ error: 'Too many active event streams.' });
+    return;
+  }
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
@@ -266,355 +409,1146 @@ app.get('/api/events', (req, res) => {
   });
 });
 
-app.get('/api/timer', (_req, res) => {
-  const db = readDb();
-  res.json(computeLiveTimerSnapshot(db.eventTimer));
-});
+app.get(
+  '/api/timer',
+  asyncHandler(async (_req, res) => {
+    await bootstrapSupabaseStore();
+    res.json(await getLiveEventTimer());
+  })
+);
 
-app.get('/api/session', (req, res) => {
-  const db = readDb();
-  const participantId = getSessionFromCookie(db, req, 'participant');
-  const volunteerId = getSessionFromCookie(db, req, 'volunteer');
-  const adminId = getSessionFromCookie(db, req, 'admin');
-  const activeVolunteer = volunteerId ? db.volunteers.find((v) => v.id === volunteerId && v.active) : null;
+app.get(
+  '/api/session',
+  asyncHandler(async (req, res) => {
+    await bootstrapSupabaseStore();
+    const [gSess, pSess, vSess, aSess] = await Promise.all([
+      getSessionFromCookie(req, 'gateway'),
+      getSessionFromCookie(req, 'participant'),
+      getSessionFromCookie(req, 'volunteer'),
+      getSessionFromCookie(req, 'admin'),
+    ]);
 
+    const [gAcc, pUser, vUser, aUser] = await Promise.all([
+      gSess?.subjectId
+        ? sbSelectSingle<DbGatewayAccountRow>(
+            'gateway_accounts',
+            `gateway_code=eq.${encodeURIComponent(gSess.subjectId)}&select=gateway_id`
+          ).catch(() => null)
+        : null,
+      pSess?.userId
+        ? sbSelectSingle<DbUserRow>('users', `user_id=eq.${pSess.userId}&role=eq.participant&select=user_id`)
+        : null,
+      vSess?.userId
+        ? sbSelectSingle<DbUserRow>('users', `user_id=eq.${vSess.userId}&role=eq.volunteer&active=eq.true&select=user_id`)
+        : null,
+      aSess?.userId
+        ? sbSelectSingle<DbUserRow>('users', `user_id=eq.${aSess.userId}&role=eq.admin&select=user_id,must_change_password`)
+        : null,
+    ]);
+
+    res.json({
+      gateway: Boolean(gAcc),
+      participant: Boolean(pUser),
+      volunteer: Boolean(vUser),
+      admin: Boolean(aUser),
+      adminMustChangePassword: Boolean(aUser?.must_change_password),
+    });
+  })
+);
+
+// ============================================================================
+// PORTAL ENTRY GATEWAY AUTHENTICATION & GOOGLE / GMAIL SIGN-IN (SUPABASE)
+// ============================================================================
+
+function resolveGoogleClientId(): string {
+  const fromEnv = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  if (fromEnv) return fromEnv;
+
+  const envPath = path.resolve(process.cwd(), '.env');
+  if (fs.existsSync(envPath)) {
+    try {
+      const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const match = trimmed.match(/^(?:GOOGLE_CLIENT_ID|VITE_GOOGLE_CLIENT_ID)\s*=\s*(.+)$/);
+        if (match) {
+          return match[1].trim().replace(/^['"]|['"]$/g, '');
+        }
+      }
+    } catch {
+      // ignore .env read error
+    }
+  }
+  return '';
+}
+
+interface GoogleJwk extends crypto.JsonWebKey {
+  kid?: string;
+  alg?: string;
+}
+
+let cachedGoogleJwks: GoogleJwk[] = [];
+let cachedGoogleJwksExpiresAt = 0;
+
+async function fetchGoogleJwks(forceRefresh = false): Promise<GoogleJwk[]> {
+  if (!forceRefresh && cachedGoogleJwks.length > 0 && Date.now() < cachedGoogleJwksExpiresAt) {
+    return cachedGoogleJwks;
+  }
+  const resp = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!resp.ok) {
+    throw new Error(`Unable to fetch Google public keys (${resp.status}).`);
+  }
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  const data = (await resp.json()) as { keys?: GoogleJwk[] };
+  cachedGoogleJwks = Array.isArray(data.keys) ? data.keys : [];
+  cachedGoogleJwksExpiresAt = Date.now() + Math.max(60, ttlSec) * 1000;
+  return cachedGoogleJwks;
+}
+
+async function verifyGoogleIdToken(
+  idToken: string,
+  expectedAudience: string
+): Promise<{ sub: string; email: string; name?: string }> {
+  const segments = idToken.split('.');
+  if (segments.length !== 3) {
+    throw new Error('Invalid Google ID token format.');
+  }
+  const [headerB64, payloadB64, signatureB64] = segments;
+  const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf-8')) as {
+    alg?: string;
+    kid?: string;
+  };
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported Google ID token algorithm.');
+  }
+
+  let keys = await fetchGoogleJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await fetchGoogleJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) {
+    throw new Error('Matching Google signing key not found.');
+  }
+
+  const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const signatureValid = crypto.verify(
+    'RSA-SHA256',
+    Buffer.from(`${headerB64}.${payloadB64}`),
+    publicKey,
+    Buffer.from(signatureB64, 'base64url')
+  );
+  if (!signatureValid) {
+    throw new Error('Invalid Google ID token signature.');
+  }
+
+  const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8')) as {
+    iss?: string;
+    aud?: string;
+    exp?: number;
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  };
+
+  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') {
+    throw new Error('Invalid Google token issuer.');
+  }
+  if (payload.aud !== expectedAudience) {
+    throw new Error('Google token audience mismatch.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) {
+    throw new Error('Google sign-in token has expired. Please try again.');
+  }
+  if (payload.email_verified !== true || typeof payload.email !== 'string' || !payload.sub) {
+    throw new Error('Google account email must be verified.');
+  }
+
+  return {
+    sub: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    name: typeof payload.name === 'string' ? payload.name.trim() : undefined,
+  };
+}
+
+function handleGatewayMigrationError(err: unknown, res: Response): boolean {
+  if (
+    err instanceof SupabaseError &&
+    (err.code === 'PGRST205' || err.message.includes('gateway_accounts'))
+  ) {
+    res.status(503).json({
+      error: 'Gateway database table is not initialized yet. Run supabase/migrations/002_gateway_accounts.sql in Supabase SQL Editor.',
+    });
+    return true;
+  }
+  return false;
+}
+
+app.get('/api/gateway/config', (_req, res) => {
+  const googleClientId = resolveGoogleClientId();
   res.json({
-    participant: Boolean(participantId && db.participantAccounts.some((a) => a.id === participantId)),
-    volunteer: Boolean(activeVolunteer),
-    admin: Boolean(adminId),
-    adminMustChangePassword: Boolean(adminId && db.adminAccount.mustChangePassword),
+    googleClientId,
+    googleEnabled: Boolean(googleClientId),
   });
 });
+
+function redirectPathForRole(
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway',
+  landingOnly = false
+): string {
+  if (role === 'admin') return '/admin';
+  if (role === 'volunteer') return landingOnly ? '/landing' : '/volunteer';
+  if (role === 'participant') return '/participant/dashboard';
+  return '/participant/login';
+}
+
+async function resolveUserByIdentifier(identifier: string): Promise<DbUserRow | null> {
+  const normalized = identifier.trim().toLowerCase();
+  if (!normalized) return null;
+  const allUsers = await sbSelect<DbUserRow>('users', 'select=*');
+  return (
+    allUsers.find(
+      (u) =>
+        u.email.toLowerCase() === normalized ||
+        (u.username || '').toLowerCase() === normalized ||
+        (u.participant_code || '').toLowerCase() === normalized
+    ) ?? null
+  );
+}
+
+function gatewaySubjectForUser(user: DbUserRow): string {
+  if (user.role === 'admin') return user.username || 'admin';
+  return participantCodeOf(user);
+}
+
+function displayNameForUser(user: DbUserRow): string {
+  return [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || user.email;
+}
+
+function sessionAccountForUser(user: DbUserRow, provider: 'local' | 'google' = 'local') {
+  const role = user.role;
+  const landingOnly = role === 'volunteer' && !user.active;
+  const subjectId = gatewaySubjectForUser(user);
+  return {
+    authenticated: true as const,
+    role,
+    landingOnly,
+    redirectTo: redirectPathForRole(role, landingOnly),
+    account: {
+      id: subjectId,
+      email: user.email,
+      name: displayNameForUser(user),
+      provider,
+      role,
+      landingOnly,
+    },
+  };
+}
+
+async function issueUnifiedUserSession(
+  req: Request,
+  res: Response,
+  user: DbUserRow,
+  provider: 'local' | 'google' = 'local'
+) {
+  const role = user.role;
+  const landingOnly = role === 'volunteer' && !user.active;
+  const subjectId = gatewaySubjectForUser(user);
+  const nowIso = new Date().toISOString();
+
+  await sbUpdate('users', `user_id=eq.${user.user_id}`, { last_login_at: nowIso });
+  if (landingOnly) {
+    await clearRoleSession(req, res, 'volunteer');
+  } else {
+    await createRoleSession(res, role, subjectId, user.user_id);
+  }
+  await createRoleSession(res, 'gateway', subjectId, user.user_id);
+
+  gatewayLoginLimiter.reset(req);
+  if (role === 'admin') adminLoginLimiter.reset(req);
+  else if (role === 'volunteer') volunteerLoginLimiter.reset(req);
+  else participantLoginLimiter.reset(req);
+
+  await logAuthAttempt(user.user_id, user.email, 'success', req);
+
+  return sessionAccountForUser(user, provider);
+}
+
+async function createPendingVolunteerAccount(
+  email: string,
+  password: string | null,
+  displayName?: string
+): Promise<DbUserRow> {
+  const localPart = email.split('@')[0] || 'volunteer';
+  const baseUname = localPart.replace(/[^a-z0-9._-]/gi, '').toLowerCase() || 'crew';
+  const uname = `${baseUname}.${crypto.randomBytes(2).toString('hex')}`;
+  const fullName = (displayName || localPart).trim().toUpperCase();
+  const { firstName, lastName } = splitFullName(fullName);
+  const vCode = `HC27-V-${crypto.randomInt(200, 999)}`;
+
+  const [created] = await sbInsert<DbUserRow>('users', {
+    role: 'volunteer',
+    first_name: firstName,
+    last_name: lastName,
+    email,
+    contact_number: null,
+    participant_code: vCode,
+    username: uname,
+    password_hash: password ? hashPasswordArgon2id(password) : null,
+    display_role: 'PENDING VOLUNTEER',
+    responsibilities: [],
+    shift: 'TBD',
+    zone: 'UNASSIGNED',
+    bio: '',
+    active: false,
+  });
+  return created;
+}
+
+app.get(
+  '/api/gateway/session',
+  asyncHandler(async (req, res) => {
+    try {
+      await bootstrapSupabaseStore();
+
+      const adminSess = await getSessionFromCookie(req, 'admin');
+      if (adminSess?.userId) {
+        const admin = await sbSelectSingle<DbUserRow>(
+          'users',
+          `user_id=eq.${adminSess.userId}&role=eq.admin&select=*`
+        );
+        if (admin) {
+          res.json(sessionAccountForUser(admin));
+          return;
+        }
+      }
+
+      const volunteerSess = await getSessionFromCookie(req, 'volunteer');
+      if (volunteerSess?.userId) {
+        const volunteer = await sbSelectSingle<DbUserRow>(
+          'users',
+          `user_id=eq.${volunteerSess.userId}&role=eq.volunteer&select=*`
+        );
+        if (volunteer) {
+          if (!volunteer.active) {
+            await clearRoleSession(req, res, 'volunteer');
+            await createRoleSession(res, 'gateway', gatewaySubjectForUser(volunteer), volunteer.user_id);
+          }
+          res.json(sessionAccountForUser(volunteer));
+          return;
+        }
+      }
+
+      const participantSess = await getSessionFromCookie(req, 'participant');
+      if (participantSess?.userId) {
+        const participant = await sbSelectSingle<DbUserRow>(
+          'users',
+          `user_id=eq.${participantSess.userId}&role=eq.participant&select=*`
+        );
+        if (participant) {
+          res.json(sessionAccountForUser(participant));
+          return;
+        }
+      }
+
+      const gSess = await getSessionFromCookie(req, 'gateway');
+      if (!gSess?.subjectId) {
+        res.json({ authenticated: false, account: null });
+        return;
+      }
+
+      if (gSess.userId) {
+        const user = await sbSelectSingle<DbUserRow>(
+          'users',
+          `user_id=eq.${gSess.userId}&select=*`
+        );
+        if (user) {
+          if (user.role === 'volunteer' && user.active) {
+            await createRoleSession(res, 'volunteer', gatewaySubjectForUser(user), user.user_id);
+          } else if (user.role === 'volunteer' && !user.active) {
+            await clearRoleSession(req, res, 'volunteer');
+          }
+          res.json(sessionAccountForUser(user));
+          return;
+        }
+      }
+
+      const account = await sbSelectSingle<DbGatewayAccountRow>(
+        'gateway_accounts',
+        `gateway_code=eq.${encodeURIComponent(gSess.subjectId)}&select=*`
+      );
+      if (!account) {
+        res.json({ authenticated: false, account: null });
+        return;
+      }
+
+      res.json({
+        authenticated: true,
+        role: 'gateway',
+        landingOnly: false,
+        redirectTo: '/participant/login',
+        account: {
+          id: account.gateway_code,
+          email: account.email,
+          name: account.display_name ?? undefined,
+          provider: account.provider,
+          role: 'gateway',
+          landingOnly: false,
+        },
+      });
+    } catch (err) {
+      if (handleGatewayMigrationError(err, res)) return;
+      throw err;
+    }
+  })
+);
+
+app.post(
+  '/api/gateway/signup',
+  asyncHandler(async (req, res) => {
+    const rateCheck = gatewayLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+
+    const { email, password, acceptedTerms, portalRole } = req.body ?? {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '');
+    const selectedRole = portalRole === 'volunteer' ? 'volunteer' : 'participant';
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (cleanPass.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+    if (acceptedTerms !== true) {
+      res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+      return;
+    }
+
+    try {
+      await bootstrapSupabaseStore();
+      const existingUser = await sbSelectSingle<DbUserRow>(
+        'users',
+        `email=eq.${encodeURIComponent(cleanEmail)}&select=user_id`
+      );
+      if (existingUser) {
+        res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+        return;
+      }
+
+      const existing = await sbSelectSingle<DbGatewayAccountRow>(
+        'gateway_accounts',
+        `email=eq.${encodeURIComponent(cleanEmail)}&select=gateway_id`
+      );
+      if (existing) {
+        res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+        return;
+      }
+
+      if (selectedRole === 'volunteer') {
+        const createdVolunteer = await createPendingVolunteerAccount(cleanEmail, cleanPass);
+        const sessionPayload = await issueUnifiedUserSession(req, res, createdVolunteer, 'local');
+        broadcastSync('volunteers');
+        res.status(201).json(sessionPayload);
+        return;
+      }
+
+      const gatewayCode = `GW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const [created] = await sbInsert<DbGatewayAccountRow>('gateway_accounts', {
+        gateway_code: gatewayCode,
+        email: cleanEmail,
+        provider: 'local',
+        password_hash: hashPasswordArgon2id(cleanPass),
+        accepted_terms_at: nowIso,
+        last_login_at: nowIso,
+      });
+
+      gatewayLoginLimiter.reset(req);
+      await createRoleSession(res, 'gateway', created.gateway_code, null);
+      await logAuthAttempt(null, cleanEmail, 'success', req);
+
+      res.status(201).json({
+        authenticated: true,
+        role: 'gateway',
+        landingOnly: false,
+        redirectTo: '/participant/login',
+        account: {
+          id: created.gateway_code,
+          email: created.email,
+          provider: created.provider,
+          role: 'gateway',
+          landingOnly: false,
+        },
+      });
+    } catch (err) {
+      if (handleGatewayMigrationError(err, res)) return;
+      throw err;
+    }
+  })
+);
+
+app.post(
+  '/api/gateway/login',
+  asyncHandler(async (req, res) => {
+    const rateCheck = gatewayLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+
+    const { email, password, acceptedTerms, portalRole } = req.body ?? {};
+    const cleanIdentifier = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '');
+    const selectedRole: 'participant' | 'volunteer' | null =
+      portalRole === 'participant' || portalRole === 'volunteer' ? portalRole : null;
+
+    if (!cleanIdentifier || !cleanPass) {
+      res.status(400).json({ error: 'Account ID/email and password are required.' });
+      return;
+    }
+    if (acceptedTerms !== true) {
+      res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+      return;
+    }
+
+    try {
+      await bootstrapSupabaseStore();
+      const matchedUser = await resolveUserByIdentifier(cleanIdentifier);
+      if (matchedUser) {
+        if (!matchedUser.password_hash || !verifyPasswordArgon2id(cleanPass, matchedUser.password_hash)) {
+          gatewayLoginLimiter.recordFailure(req);
+          await logAuthAttempt(matchedUser.user_id, cleanIdentifier, 'login_failed', req);
+          res.status(401).json({ error: 'Invalid credentials. Please check your ID and password.' });
+          return;
+        }
+
+        if (matchedUser.role !== 'admin' && selectedRole && matchedUser.role !== selectedRole) {
+          res.status(403).json({
+            error:
+              matchedUser.role === 'volunteer'
+                ? 'This is a HACKCREW Volunteer account. Please select VOLUNTEER on the selector above.'
+                : 'This account is registered as a Participant. Please select PARTICIPANT on the selector above.',
+          });
+          return;
+        }
+
+        const sessionPayload = await issueUnifiedUserSession(req, res, matchedUser, 'local');
+        res.json(sessionPayload);
+        return;
+      }
+
+      const account = await sbSelectSingle<DbGatewayAccountRow>(
+        'gateway_accounts',
+        `email=eq.${encodeURIComponent(cleanIdentifier)}&select=*`
+      );
+      if (account && account.provider === 'google' && !account.password_hash) {
+        res.status(401).json({
+          error: 'This account uses Sign in with Google. Please continue with Google.',
+        });
+        return;
+      }
+      if (!account || !account.password_hash || !verifyPasswordArgon2id(cleanPass, account.password_hash)) {
+        gatewayLoginLimiter.recordFailure(req);
+        await logAuthAttempt(null, cleanIdentifier, 'login_failed', req);
+        res.status(401).json({ error: 'Invalid credentials. Please check your ID and password.' });
+        return;
+      }
+
+      if (selectedRole === 'volunteer') {
+        res.status(403).json({
+          error: 'This account is registered under Participant onboarding. Please select PARTICIPANT above.',
+        });
+        return;
+      }
+
+      gatewayLoginLimiter.reset(req);
+      const nowIso = new Date().toISOString();
+      await sbUpdate('gateway_accounts', `gateway_id=eq.${account.gateway_id}`, {
+        accepted_terms_at: nowIso,
+        last_login_at: nowIso,
+      });
+      await createRoleSession(res, 'gateway', account.gateway_code, null);
+      await logAuthAttempt(null, cleanIdentifier, 'success', req);
+
+      res.json({
+        authenticated: true,
+        role: 'gateway',
+        landingOnly: false,
+        redirectTo: '/participant/login',
+        account: {
+          id: account.gateway_code,
+          email: account.email,
+          name: account.display_name ?? undefined,
+          provider: account.provider,
+          role: 'gateway',
+          landingOnly: false,
+        },
+      });
+    } catch (err) {
+      if (handleGatewayMigrationError(err, res)) return;
+      throw err;
+    }
+  })
+);
+
+app.post(
+  '/api/gateway/google',
+  asyncHandler(async (req, res) => {
+    const rateCheck = gatewayLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+
+    const googleClientId = resolveGoogleClientId();
+    if (!googleClientId) {
+      res.status(503).json({
+        error: 'Google Sign-In is not configured on the server. Set GOOGLE_CLIENT_ID to enable it.',
+      });
+      return;
+    }
+
+    const { credential, acceptedTerms, portalRole } = req.body ?? {};
+    const selectedRole: 'participant' | 'volunteer' | null =
+      portalRole === 'participant' || portalRole === 'volunteer' ? portalRole : null;
+    if (acceptedTerms !== true) {
+      res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+      return;
+    }
+    if (!credential || typeof credential !== 'string') {
+      res.status(400).json({ error: 'Missing Google sign-in credential.' });
+      return;
+    }
+
+    try {
+      await bootstrapSupabaseStore();
+      const verified = await verifyGoogleIdToken(credential, googleClientId);
+      const nowIso = new Date().toISOString();
+
+      let account = await sbSelectSingle<DbGatewayAccountRow>(
+        'gateway_accounts',
+        `or=(google_sub.eq.${encodeURIComponent(verified.sub)},email.eq.${encodeURIComponent(verified.email)})&select=*`
+      );
+
+      if (!account) {
+        const gatewayCode = `GW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+        const [created] = await sbInsert<DbGatewayAccountRow>('gateway_accounts', {
+          gateway_code: gatewayCode,
+          email: verified.email,
+          display_name: verified.name ?? null,
+          provider: 'google',
+          google_sub: verified.sub,
+          accepted_terms_at: nowIso,
+          last_login_at: nowIso,
+        });
+        account = created;
+      } else {
+        const [updated] = await sbUpdate<DbGatewayAccountRow>(
+          'gateway_accounts',
+          `gateway_id=eq.${account.gateway_id}`,
+          {
+            google_sub: verified.sub,
+            display_name: verified.name ?? account.display_name,
+            accepted_terms_at: nowIso,
+            last_login_at: nowIso,
+          }
+        );
+        account = updated;
+      }
+
+      const matchedUser = await resolveUserByIdentifier(verified.email);
+      if (matchedUser) {
+        if (matchedUser.role !== 'admin' && selectedRole && matchedUser.role !== selectedRole) {
+          res.status(403).json({
+            error:
+              matchedUser.role === 'volunteer'
+                ? 'This Google account is linked to a HACKCREW Volunteer. Please select VOLUNTEER above.'
+                : 'This Google account is registered as a Participant. Please select PARTICIPANT above.',
+          });
+          return;
+        }
+        const sessionPayload = await issueUnifiedUserSession(req, res, matchedUser, 'google');
+        res.json(sessionPayload);
+        return;
+      }
+
+      if (selectedRole === 'volunteer') {
+        const createdVolunteer = await createPendingVolunteerAccount(
+          verified.email,
+          null,
+          verified.name
+        );
+        const sessionPayload = await issueUnifiedUserSession(req, res, createdVolunteer, 'google');
+        broadcastSync('volunteers');
+        res.json(sessionPayload);
+        return;
+      }
+
+      gatewayLoginLimiter.reset(req);
+      await createRoleSession(res, 'gateway', account.gateway_code, null);
+      await logAuthAttempt(null, verified.email, 'success', req);
+
+      res.json({
+        authenticated: true,
+        role: 'gateway',
+        landingOnly: false,
+        redirectTo: '/participant/login',
+        account: {
+          id: account.gateway_code,
+          email: account.email,
+          name: account.display_name ?? undefined,
+          provider: account.provider,
+          role: 'gateway',
+          landingOnly: false,
+        },
+      });
+    } catch (err) {
+      if (handleGatewayMigrationError(err, res)) return;
+      gatewayLoginLimiter.recordFailure(req);
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Google authentication verification failed.',
+      });
+    }
+  })
+);
+
+app.post(
+  '/api/gateway/logout',
+  asyncHandler(async (req, res) => {
+    await Promise.all([
+      clearRoleSession(req, res, 'gateway'),
+      clearRoleSession(req, res, 'participant'),
+      clearRoleSession(req, res, 'volunteer'),
+      clearRoleSession(req, res, 'admin'),
+    ]);
+    res.json({ authenticated: false });
+  })
+);
 
 // ============================================================================
 // PARTICIPANT AUTHENTICATION & PROTECTED ROUTES
 // ============================================================================
 
-app.post('/api/auth/register', (req, res) => {
-  const rateCheck = participantLoginLimiter.check(req);
-  if (!rateCheck.allowed) {
-    res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
-    return;
-  }
+app.post(
+  '/api/auth/register',
+  asyncHandler(async (req, res) => {
+    const rateCheck = registerLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many registration requests. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+    registerLimiter.recordFailure(req);
 
-  const db = readDb();
-  const {
-    name,
-    email,
-    password,
-    phone,
-    college,
-    branch,
-    year,
-    role,
-    teamMode,
-    teamName,
-    domain,
-    projectName,
-    teamCode,
-  } = req.body ?? {};
+    await bootstrapSupabaseStore();
 
-  const cleanName = String(name || '').trim();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanPass = String(password || '');
-  const cleanPhone = String(phone || '').trim();
-  const cleanCollege = String(college || '').trim();
-  const cleanBranch = String(branch || 'Computer Science & Engineering').trim();
-  const cleanYear = String(year || '3rd Year (B.Tech)').trim();
+    const {
+      name,
+      email,
+      password,
+      phone,
+      college,
+      branch,
+      year,
+      role,
+      teamMode,
+      teamName,
+      domain,
+      projectName,
+      teamCode,
+    } = req.body ?? {};
 
-  if (!cleanName || cleanName.length < 2) {
-    res.status(400).json({ error: 'Full name is required (min 2 characters).' });
-    return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    res.status(400).json({ error: 'Please enter a valid email address.' });
-    return;
-  }
-  if (cleanPass.length < 6) {
-    res.status(400).json({ error: 'Password must be at least 6 characters.' });
-    return;
-  }
-  if (db.participantAccounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
-    res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
-    return;
-  }
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '');
+    const cleanPhone = String(phone || '').trim();
+    const cleanCollege = String(college || '').trim();
+    const cleanBranch = String(branch || 'Computer Science & Engineering').trim();
+    const cleanYear = String(year || '3rd Year (B.Tech)').trim();
 
-  const participantId = `HU27-P-${Math.floor(1000 + Math.random() * 8999)}`;
-  let assignedTeamId = '';
-  let assignedTeamName = '';
-  let assignedBay = `BAY-${Math.floor(25 + Math.random() * 30)} // SECTOR C`;
+    if (!cleanName || cleanName.length < 2) {
+      res.status(400).json({ error: 'Full name is required (min 2 characters).' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (cleanPass.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
 
-  if (teamMode === 'join' && String(teamCode || '').trim()) {
-    const code = String(teamCode).trim().toUpperCase();
-    const existingTeam = db.teamsRegistry.find(
-      (t) => t.teamCode.toUpperCase() === code || t.id.toUpperCase() === code
+    const existing = await sbSelectSingle<DbUserRow>(
+      'users',
+      `email=eq.${encodeURIComponent(cleanEmail)}&select=user_id`
     );
-    if (!existingTeam) {
-      res.status(404).json({ error: `No registered team found with code "${code}".` });
+    if (existing) {
+      res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
       return;
     }
-    if (existingTeam.members.length >= 4) {
-      res.status(400).json({ error: `Team ${existingTeam.name} has already reached max capacity (4).` });
-      return;
-    }
-    assignedTeamId = existingTeam.id;
-    assignedTeamName = existingTeam.name;
-    assignedBay = existingTeam.tableNumber;
 
-    const newMemberEntry = {
-      id: participantId,
-      name: cleanName,
-      role: String(role || 'Core Developer').trim(),
-      email: cleanEmail,
-      phone: cleanPhone || '+91 98000 00000',
-      avatarUrl: createAvatarSvg(cleanName, '#D8D2C5'),
-      isLeader: false,
-      status: 'Confirmed' as const,
-      college: cleanCollege || 'Tech Institute',
-      branch: cleanBranch,
-    };
-    existingTeam.members.push(newMemberEntry);
+    // Validate team setup before inserting user so we don't leave orphan users on invalid team code
+    let joinTeam: DbTeamRow | null = null;
+    if (teamMode === 'join' && String(teamCode || '').trim()) {
+      const code = String(teamCode).trim().toUpperCase();
+      const teams = await sbSelect<DbTeamRow>('teams', 'select=*');
+      joinTeam =
+        teams.find(
+          (t) =>
+            (t.team_code || '').toUpperCase() === code ||
+            `TEAM-${t.team_id}` === code
+        ) ?? null;
 
-    if (existingTeam.id === db.team.id) {
-      db.team.members.push({
-        id: participantId,
-        name: cleanName,
-        role: String(role || 'Core Developer').trim(),
-        email: cleanEmail,
-        avatarUrl: createAvatarSvg(cleanName, '#D8D2C5'),
-        hasCustomAvatar: false,
-        isLeader: false,
-        status: 'Confirmed',
-        skills: ['Full-Stack'],
-        college: cleanCollege || 'Tech Institute',
-        branch: cleanBranch,
-        github: '',
-        bio: '',
-      });
-    }
-  } else {
-    const cleanTeamName = String(teamName || `${cleanName.split(' ')[0]} SQUAD`).trim().toUpperCase();
-    const cleanDomain = String(domain || 'AI & AUTOMATION').trim().toUpperCase();
-    const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase();
-    assignedTeamId = `TEAM-${Math.floor(900 + Math.random() * 899)}`;
-    assignedTeamName = cleanTeamName;
-    const newCode = `HU27-${cleanTeamName.replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'SQUAD'}`;
-
-    db.teamsRegistry.push({
-      id: assignedTeamId,
-      teamCode: newCode,
-      name: cleanTeamName,
-      domain: cleanDomain,
-      projectName: cleanProject,
-      projectSummary: 'Registered hackathon build project.',
-      repoUrl: '',
-      registrationStatus: 'Pending',
-      paymentStatus: 'Pending',
-      registeredAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
-      tableNumber: assignedBay,
-      mentorAssigned: 'Pending Assignment',
-      members: [
-        {
-          id: participantId,
-          name: cleanName,
-          role: String(role || 'Team Lead').trim(),
-          email: cleanEmail,
-          phone: cleanPhone || '+91 98000 00000',
-          avatarUrl: createAvatarSvg(cleanName, '#B5122A'),
-          isLeader: true,
-          status: 'Confirmed',
-          college: cleanCollege || 'Tech Institute',
-          branch: cleanBranch,
-        },
-      ],
-    });
-  }
-
-  const newAccount: StoredParticipantAccount = {
-    id: participantId,
-    email: cleanEmail,
-    passwordHash: hashPasswordArgon2id(cleanPass),
-    teamId: assignedTeamId,
-    participant: {
-      id: participantId,
-      name: cleanName.toUpperCase(),
-      role: String(role || 'TEAM LEAD // BUILDER').trim().toUpperCase(),
-      email: cleanEmail,
-      phone: cleanPhone || '+91 98000 00000',
-      college: cleanCollege || 'Tech Institute',
-      branch: cleanBranch,
-      year: cleanYear,
-      github: '',
-      linkedin: '',
-      portfolio: '',
-      tShirtSize: 'L',
-      dietaryPreference: 'Veg',
-      skills: ['Full-Stack', 'Innovation'],
-      avatarUrl: createAvatarSvg(cleanName, '#B5122A'),
-      hasCustomAvatar: false,
-      bio: 'Registered HackUtsav 27 participant.',
-      checkInStatus: 'Not Checked In',
-    },
-    ticket: {
-      participantId,
-      ticketCode: `HU27-PASS-${participantId.slice(-4)}`,
-      passType: 'FULL ACCESS // 24-HR HACKER PASS',
-      seatZone: assignedBay,
-      qrPayload: JSON.stringify({
-        event: 'HACKUTSAV_27',
-        participantId,
-        team: assignedTeamName,
-        status: 'REGISTERED',
-      }),
-      registrationStatus: 'Pending',
-      issuedAt: new Date().toISOString(),
-      gatePassPin: String(Math.floor(1000 + Math.random() * 8999)),
-    },
-    payment: {
-      status: 'Pending',
-      registrationStatus: 'Pending',
-      feePerTeam: 800,
-      currency: 'INR',
-      lastUpdated: new Date().toISOString(),
-      transactionRef: 'AWAITING PAYMENT',
-      upiId: 'hackutsav27@okaxis',
-      verifiedBy: 'Pending Verification',
-      history: [],
-    },
-  };
-
-  db.participantAccounts.push(newAccount);
-  createRoleSession(db, res, 'participant', participantId);
-  const saved = writeDb(db);
-  broadcastSync('teams');
-  res.status(201).json({
-    authenticated: true,
-    dashboard: toParticipantPayloadForAccount(saved, participantId),
-  });
-});
-
-app.post('/api/auth/login', (req, res) => {
-  const rateCheck = participantLoginLimiter.check(req);
-  if (!rateCheck.allowed) {
-    res.status(429).json({ error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.` });
-    return;
-  }
-
-  const db = readDb();
-  const { email, password } = req.body ?? {};
-  if (!email || !password) {
-    res.status(400).json({ error: 'Email address and password are required.' });
-    return;
-  }
-
-  const normalized = String(email).trim().toLowerCase();
-  const account = db.participantAccounts.find(
-    (a) => a.email.toLowerCase() === normalized || a.id.toLowerCase() === normalized
-  );
-
-  if (!account || !verifyPasswordArgon2id(String(password), account.passwordHash)) {
-    participantLoginLimiter.recordFailure(req);
-    res.status(401).json({ error: 'Invalid participant email or password.' });
-    return;
-  }
-
-  participantLoginLimiter.reset(req);
-  createRoleSession(db, res, 'participant', account.id);
-  const saved = writeDb(db);
-  res.json({
-    authenticated: true,
-    dashboard: toParticipantPayloadForAccount(saved, account.id),
-  });
-});
-
-app.post('/api/auth/logout', (req, res) => {
-  const db = readDb();
-  clearRoleSession(db, req, res, 'participant');
-  writeDb(db);
-  res.json({ authenticated: false });
-});
-
-app.get('/api/dashboard', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const payload = toParticipantPayloadForAccount(auth.db, auth.account.id);
-  if (!payload) {
-    res.status(404).json({ error: 'Participant account not found.' });
-    return;
-  }
-  res.json(payload);
-});
-
-app.patch('/api/participant', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-
-  const allowed = [
-    'name',
-    'role',
-    'phone',
-    'college',
-    'branch',
-    'year',
-    'github',
-    'linkedin',
-    'portfolio',
-    'tShirtSize',
-    'dietaryPreference',
-    'bio',
-    'skills',
-  ] as const;
-
-  const updates = req.body ?? {};
-  for (const key of allowed) {
-    if (updates[key] !== undefined) {
-      (account.participant as unknown as Record<string, unknown>)[key] = updates[key];
-      if (account.id === db.participant.id) {
-        (db.participant as unknown as Record<string, unknown>)[key] = updates[key];
+      if (!joinTeam) {
+        res.status(404).json({ error: `No registered team found with code "${code}".` });
+        return;
+      }
+      const currentMembers = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${joinTeam.team_id}&select=team_member_id`
+      );
+      if (currentMembers.length >= (joinTeam.max_members || 4)) {
+        res.status(400).json({ error: `Team ${joinTeam.team_name} has already reached max capacity (4).` });
+        return;
+      }
+    } else {
+      const cleanTeamName = String(teamName || `${cleanName.split(' ')[0]} SQUAD`)
+        .trim()
+        .toUpperCase();
+      const dupTeam = await sbSelectSingle<DbTeamRow>(
+        'teams',
+        `team_name=eq.${encodeURIComponent(cleanTeamName)}&select=team_id`
+      );
+      if (dupTeam) {
+        res.status(409).json({ error: `Team "${cleanTeamName}" already exists. Choose a different name or join it.` });
+        return;
       }
     }
-  }
 
-  // Keep matching team member record synced
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
-  const teamMem = teamRec?.members.find((m) => m.id === account.id);
-  if (teamMem) {
-    if (typeof updates.name === 'string' && updates.name.trim()) teamMem.name = updates.name.trim();
-    if (typeof updates.role === 'string' && updates.role.trim()) teamMem.role = updates.role.trim();
-    if (typeof updates.phone === 'string') teamMem.phone = updates.phone.trim();
-    if (typeof updates.college === 'string') teamMem.college = updates.college.trim();
-    if (typeof updates.branch === 'string') teamMem.branch = updates.branch.trim();
-  }
+    const pCode = `HU27-P-${crypto.randomInt(1000, 9999)}`;
+    const { firstName, lastName } = splitFullName(cleanName);
+    const [createdUser] = await sbInsert<DbUserRow>('users', {
+      role: 'participant',
+      first_name: firstName,
+      last_name: lastName,
+      email: cleanEmail,
+      contact_number: cleanPhone || '+91 98000 00000',
+      college_name: cleanCollege || 'Tech Institute',
+      participant_code: pCode,
+      password_hash: hashPasswordArgon2id(cleanPass),
+      display_role: String(role || 'TEAM LEAD // BUILDER').trim().toUpperCase(),
+      branch: cleanBranch,
+      academic_year: cleanYear,
+      t_shirt_size: 'L',
+      dietary_preference: 'Veg',
+      skills: ['Full-Stack', 'Innovation'],
+      bio: 'Registered HackUtsav 27 participant.',
+      check_in_status: 'Not Checked In',
+      active: true,
+    });
 
-  if (account.teamId === db.team.id) {
-    const leader = db.team.members.find((m) => m.id === account.id);
-    if (leader) {
-      if (typeof updates.name === 'string' && updates.name.trim()) leader.name = updates.name.trim();
-      if (typeof updates.role === 'string' && updates.role.trim()) leader.role = updates.role.trim();
-      if (typeof updates.college === 'string') leader.college = updates.college.trim();
-      if (typeof updates.branch === 'string') leader.branch = updates.branch.trim();
-      if (typeof updates.github === 'string') leader.github = updates.github.trim();
-      if (typeof updates.bio === 'string') leader.bio = updates.bio.trim();
+    let targetTeam: DbTeamRow;
+    if (joinTeam) {
+      targetTeam = joinTeam;
+      await sbInsert('team_members', {
+        team_id: joinTeam.team_id,
+        user_id: createdUser.user_id,
+        invited_email: cleanEmail,
+        invite_status: 'accepted',
+        joined_at: new Date().toISOString(),
+        member_code: pCode,
+        member_name: cleanName,
+        member_role: String(role || 'Core Developer').trim(),
+        phone: cleanPhone || '+91 98000 00000',
+        college: cleanCollege || 'Tech Institute',
+        branch: cleanBranch,
+        is_leader: false,
+      });
+      const membersNow = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${joinTeam.team_id}&select=team_member_id`
+      );
+      await sbUpdate('teams', `team_id=eq.${joinTeam.team_id}`, { team_size: membersNow.length });
+    } else {
+      const cleanTeamName = String(teamName || `${cleanName.split(' ')[0]} SQUAD`)
+        .trim()
+        .toUpperCase();
+      const cleanDomain = String(domain || 'AI & AUTOMATION').trim().toUpperCase();
+      const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase();
+      const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+      const prefix = cleanTeamName.replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'SQUAD';
+      const newCode = `HU27-${prefix}-${suffix}`;
+      const assignedBay = `BAY-${crypto.randomInt(25, 55)} // SECTOR C`;
+
+      const [createdTeam] = await sbInsert<DbTeamRow>('teams', {
+        team_name: cleanTeamName,
+        domain_theme: cleanDomain,
+        project_name: cleanProject,
+        team_leader_id: createdUser.user_id,
+        team_size: 1,
+        team_code: newCode,
+        project_summary: 'Registered hackathon build project.',
+        repo_url: '',
+        registration_status: 'Pending',
+        payment_status: 'Pending',
+        table_number: assignedBay,
+        mentor_assigned: 'Pending Assignment',
+        max_members: 4,
+      });
+      targetTeam = createdTeam;
+
+      await sbInsert('team_members', {
+        team_id: createdTeam.team_id,
+        user_id: createdUser.user_id,
+        invited_email: cleanEmail,
+        invite_status: 'accepted',
+        joined_at: new Date().toISOString(),
+        member_code: pCode,
+        member_name: cleanName,
+        member_role: String(role || 'Team Lead').trim(),
+        phone: cleanPhone || '+91 98000 00000',
+        college: cleanCollege || 'Tech Institute',
+        branch: cleanBranch,
+        is_leader: true,
+      });
     }
-  }
 
-  const saved = writeDb(db);
-  const pub = toParticipantPayloadForAccount(saved, account.id)!;
-  broadcastSync('participant');
-  res.json({ participant: pub.participant, team: pub.team });
-});
+    const ticketCode = `HU27-PASS-${pCode.slice(-4)}-${crypto.randomInt(10, 99)}`;
+    await sbInsert('tickets', {
+      user_id: createdUser.user_id,
+      unique_code: ticketCode,
+      team_id: targetTeam.team_id,
+      entry_status: 'pending',
+      pass_type: 'FULL ACCESS // 24-HR HACKER PASS',
+      seat_zone: targetTeam.table_number,
+      qr_payload: JSON.stringify({
+        event: 'HACKUTSAV_27',
+        participantId: pCode,
+        ticketCode,
+        team: targetTeam.team_name,
+        status: targetTeam.registration_status.toUpperCase(),
+      }),
+      registration_status: targetTeam.registration_status,
+      gate_pass_pin: String(crypto.randomInt(1000, 9999)),
+    });
+
+    await createRoleSession(res, 'participant', pCode, createdUser.user_id);
+    await logAuthAttempt(createdUser.user_id, cleanEmail, 'success', req);
+    broadcastSync('teams');
+
+    const dashboard = await buildParticipantDashboardPayload(createdUser.user_id);
+    res.status(201).json({ authenticated: true, dashboard });
+  })
+);
+
+app.post(
+  '/api/auth/login',
+  asyncHandler(async (req, res) => {
+    const rateCheck = participantLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+
+    await bootstrapSupabaseStore();
+    const { email, password } = req.body ?? {};
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email address and password are required.' });
+      return;
+    }
+
+    const normalized = String(email).trim().toLowerCase();
+    const allMatches = await sbSelect<DbUserRow>('users', 'select=*');
+    const account = allMatches.find(
+      (a) =>
+        a.role === 'participant' &&
+        (a.email.toLowerCase() === normalized ||
+          (a.participant_code || '').toLowerCase() === normalized)
+    );
+
+    if (!account) {
+      const otherRoleAccount = allMatches.find(
+        (a) =>
+          a.role !== 'participant' &&
+          (a.email.toLowerCase() === normalized ||
+            (a.username || '').toLowerCase() === normalized ||
+            (a.participant_code || '').toLowerCase() === normalized)
+      );
+      if (
+        otherRoleAccount?.password_hash &&
+        verifyPasswordArgon2id(String(password), otherRoleAccount.password_hash)
+      ) {
+        const portalPath = otherRoleAccount.role === 'admin' ? '/admin/login' : '/volunteer/login';
+        const roleLabel = otherRoleAccount.role === 'admin' ? 'Administrator' : 'HACKCREW Volunteer';
+        res.status(403).json({
+          error: `This is a ${roleLabel} account. Please sign in at ${portalPath}.`,
+        });
+        return;
+      }
+    }
+
+    if (!account || !account.password_hash || !verifyPasswordArgon2id(String(password), account.password_hash)) {
+      participantLoginLimiter.recordFailure(req);
+      await logAuthAttempt(account?.user_id ?? null, normalized, 'login_failed', req);
+      res.status(401).json({ error: 'Invalid participant email or password.' });
+      return;
+    }
+
+    participantLoginLimiter.reset(req);
+    await sbUpdate('users', `user_id=eq.${account.user_id}`, {
+      last_login_at: new Date().toISOString(),
+    });
+    await createRoleSession(res, 'participant', participantCodeOf(account), account.user_id);
+    await logAuthAttempt(account.user_id, normalized, 'success', req);
+
+    const dashboard = await buildParticipantDashboardPayload(account.user_id);
+    res.json({ authenticated: true, dashboard });
+  })
+);
+
+app.post(
+  '/api/auth/logout',
+  asyncHandler(async (req, res) => {
+    await Promise.all([
+      clearRoleSession(req, res, 'participant'),
+      clearRoleSession(req, res, 'gateway'),
+    ]);
+    res.json({ authenticated: false });
+  })
+);
+
+app.get(
+  '/api/dashboard',
+  asyncHandler(async (req, res) => {
+    await bootstrapSupabaseStore();
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const payload = await buildParticipantDashboardPayload(user.user_id);
+    if (!payload) {
+      res.status(404).json({ error: 'Participant account not found.' });
+      return;
+    }
+    res.json(payload);
+  })
+);
+
+app.patch(
+  '/api/participant',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const updates = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+
+    if (typeof updates.name === 'string' && updates.name.trim()) {
+      const cleanName = updates.name.trim().slice(0, 120);
+      const { firstName, lastName } = splitFullName(cleanName);
+      patch.first_name = firstName;
+      patch.last_name = lastName;
+    }
+    if (typeof updates.role === 'string' && updates.role.trim()) {
+      patch.display_role = updates.role.trim().slice(0, 120);
+    }
+    if (typeof updates.phone === 'string') patch.contact_number = updates.phone.trim().slice(0, 30);
+    if (typeof updates.college === 'string') patch.college_name = updates.college.trim().slice(0, 200);
+    if (typeof updates.branch === 'string') patch.branch = updates.branch.trim().slice(0, 120);
+    if (typeof updates.year === 'string') patch.academic_year = updates.year.trim().slice(0, 60);
+    if (typeof updates.bio === 'string') patch.bio = updates.bio.trim().slice(0, 500);
+
+    if (updates.github !== undefined) {
+      const url = sanitizeHttpUrl(updates.github);
+      if (url === null) {
+        res.status(400).json({ error: 'GitHub URL must be a valid http(s) URL.' });
+        return;
+      }
+      patch.github_url = url;
+    }
+    if (updates.linkedin !== undefined) {
+      const url = sanitizeHttpUrl(updates.linkedin);
+      if (url === null) {
+        res.status(400).json({ error: 'LinkedIn URL must be a valid http(s) URL.' });
+        return;
+      }
+      patch.linkedin_url = url;
+    }
+    if (updates.portfolio !== undefined) {
+      const url = sanitizeHttpUrl(updates.portfolio);
+      if (url === null) {
+        res.status(400).json({ error: 'Portfolio URL must be a valid http(s) URL.' });
+        return;
+      }
+      patch.portfolio_url = url;
+    }
+    if (updates.tShirtSize !== undefined) {
+      if (!['S', 'M', 'L', 'XL', 'XXL'].includes(updates.tShirtSize)) {
+        res.status(400).json({ error: 'Invalid T-shirt size.' });
+        return;
+      }
+      patch.t_shirt_size = updates.tShirtSize;
+    }
+    if (updates.dietaryPreference !== undefined) {
+      if (!['Veg', 'Non-Veg', 'Vegan', 'Jain'].includes(updates.dietaryPreference)) {
+        res.status(400).json({ error: 'Invalid dietary preference.' });
+        return;
+      }
+      patch.dietary_preference = updates.dietaryPreference;
+    }
+    if (updates.skills !== undefined) {
+      if (!Array.isArray(updates.skills)) {
+        res.status(400).json({ error: 'Skills must be an array of strings.' });
+        return;
+      }
+      patch.skills = updates.skills
+        .filter((s: unknown): s is string => typeof s === 'string')
+        .map((s: string) => s.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('users', `user_id=eq.${user.user_id}`, patch);
+      const memberPatch: Record<string, unknown> = {};
+      if (typeof updates.name === 'string' && updates.name.trim()) memberPatch.member_name = updates.name.trim().slice(0, 120);
+      if (typeof updates.role === 'string' && updates.role.trim()) memberPatch.member_role = updates.role.trim().slice(0, 120);
+      if (typeof updates.phone === 'string') memberPatch.phone = updates.phone.trim().slice(0, 30);
+      if (typeof updates.college === 'string') memberPatch.college = updates.college.trim().slice(0, 200);
+      if (typeof updates.branch === 'string') memberPatch.branch = updates.branch.trim().slice(0, 120);
+      if (Object.keys(memberPatch).length > 0) {
+        await sbUpdate('team_members', `user_id=eq.${user.user_id}`, memberPatch);
+      }
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('participant');
+    res.json({ participant: pub.participant, team: pub.team });
+  })
+);
+
+// ============================================================================
+// AVATAR UPLOAD / STREAMING VIA SUPABASE STORAGE
+// ============================================================================
 
 const avatarRawParser = express.raw({
   type: '*/*',
   limit: MAX_AVATAR_BYTES + 1024,
 });
 
-function saveAvatarForId(
-  db: StoreSchema,
-  accountId: string,
+async function saveAvatarForUser(
+  user: DbUserRow,
   body: Buffer
-): { error?: { status: number; message: string } } {
+): Promise<{ error?: { status: number; message: string } }> {
   if (!Buffer.isBuffer(body) || body.length === 0) {
     return { error: { status: 400, message: 'No image payload received.' } };
   }
@@ -630,1201 +1564,1707 @@ function saveAvatarForId(
       },
     };
   }
-  if (!fs.existsSync(AVATARS_DIR)) {
-    fs.mkdirSync(AVATARS_DIR, { recursive: true });
-  }
-  const safeIdPrefix = accountId.replace(/[^a-zA-Z0-9_-]/g, '');
+
+  const code = participantCodeOf(user).replace(/[^a-zA-Z0-9_-]/g, '');
   const randomSuffix = crypto.randomBytes(12).toString('hex');
-  const filename = `${safeIdPrefix}-${randomSuffix}.${detected.ext}`;
-  const destPath = path.join(AVATARS_DIR, filename);
+  const storagePath = `${user.role}/${code}-${randomSuffix}.${detected.ext}`;
 
-  const previous = db.avatars[accountId];
-  fs.writeFileSync(destPath, body);
-  if (previous && previous.filename !== filename) {
-    removeAvatarFile(previous.filename);
+  await uploadAvatarObject(storagePath, body, detected.mimeType);
+  if (user.avatar_storage_path && user.avatar_storage_path !== storagePath) {
+    await deleteAvatarObject(user.avatar_storage_path).catch(() => {});
   }
 
-  db.avatars[accountId] = {
-    filename,
-    mimeType: detected.mimeType,
-    sizeBytes: body.length,
-    updatedAt: String(Date.now()),
-  };
+  await sbUpdate('users', `user_id=eq.${user.user_id}`, {
+    avatar_storage_path: storagePath,
+    avatar_mime_type: detected.mimeType,
+    avatar_updated_at: new Date().toISOString(),
+    has_custom_avatar: true,
+  });
   return {};
 }
 
-function handleAvatarUpload(req: express.Request, res: express.Response): void {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-
-  const targetId = req.params.participantId;
-  if (targetId && targetId !== account.id) {
-    res.status(403).json({ error: "Forbidden: cannot modify another participant's photograph." });
-    return;
-  }
-
-  const result = saveAvatarForId(db, account.id, req.body);
-  if (result.error) {
-    res.status(result.error.status).json({ error: result.error.message });
-    return;
-  }
-
-  const saved = writeDb(db);
-  const pub = toParticipantPayloadForAccount(saved, account.id)!;
-  broadcastSync('avatar');
-  res.status(200).json({ participant: pub.participant, team: pub.team });
-}
-
-function handleAvatarDelete(req: express.Request, res: express.Response): void {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-
-  const targetId = req.params.participantId;
-  if (targetId && targetId !== account.id) {
-    res.status(403).json({ error: "Forbidden: cannot delete another participant's photograph." });
-    return;
-  }
-
-  const existing = db.avatars[account.id];
-  if (existing) {
-    removeAvatarFile(existing.filename);
-    delete db.avatars[account.id];
-  }
-
-  const saved = writeDb(db);
-  const pub = toParticipantPayloadForAccount(saved, account.id)!;
-  broadcastSync('avatar');
-  res.json({ participant: pub.participant, team: pub.team });
-}
-
-app.post('/api/profile/avatar', avatarRawParser, handleAvatarUpload);
-app.post('/api/participants/:participantId/avatar', avatarRawParser, handleAvatarUpload);
-app.delete('/api/profile/avatar', handleAvatarDelete);
-app.delete('/api/participants/:participantId/avatar', handleAvatarDelete);
-
-app.use(
-  (
-    err: Error & { type?: string; status?: number },
-    _req: express.Request,
-    res: express.Response,
-    next: express.NextFunction
-  ) => {
-    if (err?.type === 'entity.too.large' || err?.status === 413) {
-      res.status(413).json({ error: 'Image exceeds maximum allowed size of 5 MB.' });
+app.post(
+  ['/api/profile/avatar', '/api/participants/:participantId/avatar'],
+  avatarRawParser,
+  asyncHandler(async (req, res) => {
+    const rateCheck = uploadLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many upload attempts. Retry in ${rateCheck.retryAfterSec}s.` });
       return;
     }
-    next(err);
-  }
+    uploadLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const targetId = paramStr(req.params.participantId);
+    if (targetId && targetId !== participantCodeOf(user)) {
+      res.status(403).json({ error: "Forbidden: cannot modify another participant's photograph." });
+      return;
+    }
+
+    const result = await saveAvatarForUser(user, req.body);
+    if (result.error) {
+      res.status(result.error.status).json({ error: result.error.message });
+      return;
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('avatar');
+    res.status(200).json({ participant: pub.participant, team: pub.team });
+  })
 );
 
-app.get('/api/avatars/:participantId', (req, res) => {
-  const db = readDb();
-  const requestedId = String(req.params.participantId || '');
-  const adminAuthorized = isAdminRequest(req, db);
-  const volunteerId = getSessionFromCookie(db, req, 'volunteer');
-  const participantId = getSessionFromCookie(db, req, 'participant');
+app.delete(
+  ['/api/profile/avatar', '/api/participants/:participantId/avatar'],
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const targetId = paramStr(req.params.participantId);
+    if (targetId && targetId !== participantCodeOf(user)) {
+      res.status(403).json({ error: "Forbidden: cannot delete another participant's photograph." });
+      return;
+    }
 
-  if (!adminAuthorized && !volunteerId && !participantId) {
-    res.status(401).json({ error: 'Authentication required to view participant photographs.' });
-    return;
-  }
-
-  const isVolunteerSelf = Boolean(volunteerId && requestedId === volunteerId);
-  let isParticipantSelfOrTeammate = false;
-  if (participantId) {
-    const acc = db.participantAccounts.find((a) => a.id === participantId);
-    const team = acc ? db.teamsRegistry.find((t) => t.id === acc.teamId) : undefined;
-    isParticipantSelfOrTeammate = Boolean(
-      acc && (requestedId === acc.id || team?.members.some((m) => m.id === requestedId))
-    );
-  }
-
-  if (!adminAuthorized && !isVolunteerSelf && !isParticipantSelfOrTeammate) {
-    res.status(403).json({ error: 'Forbidden: participant is outside your registered team.' });
-    return;
-  }
-
-  const meta = db.avatars?.[requestedId];
-  if (!meta) {
-    res.status(404).json({ error: 'No custom photograph uploaded for this participant.' });
-    return;
-  }
-
-  const safeFilename = path.basename(meta.filename);
-  const filePath = path.join(AVATARS_DIR, safeFilename);
-  if (!filePath.startsWith(AVATARS_DIR) || !fs.existsSync(filePath)) {
-    res.status(404).json({ error: 'Stored photograph not found.' });
-    return;
-  }
-
-  res.setHeader('Content-Type', meta.mimeType);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=60');
-  fs.createReadStream(filePath).pipe(res);
-});
-
-app.patch('/api/team', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
-  if (!teamRec) {
-    res.status(404).json({ error: 'Team record not found.' });
-    return;
-  }
-
-  const { name, domain, projectName, projectSummary, repoUrl } = req.body ?? {};
-  if (typeof name === 'string' && name.trim()) teamRec.name = name.trim().toUpperCase();
-  if (typeof domain === 'string' && domain.trim()) teamRec.domain = domain.trim().toUpperCase();
-  if (typeof projectName === 'string' && projectName.trim()) {
-    teamRec.projectName = projectName.trim().toUpperCase();
-  }
-  if (typeof projectSummary === 'string') teamRec.projectSummary = projectSummary.trim();
-  if (typeof repoUrl === 'string') teamRec.repoUrl = repoUrl.trim();
-
-  if (teamRec.id === db.team.id) {
-    db.team.name = teamRec.name;
-    db.team.domain = teamRec.domain;
-    db.team.projectName = teamRec.projectName;
-    db.team.projectSummary = teamRec.projectSummary;
-    db.team.repoUrl = teamRec.repoUrl;
-  }
-
-  const saved = writeDb(db);
-  broadcastSync('team');
-  res.json({ team: toParticipantPayloadForAccount(saved, account.id)!.team });
-});
-
-app.post('/api/team/members', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
-  if (!teamRec) {
-    res.status(404).json({ error: 'Team record not found.' });
-    return;
-  }
-  if (teamRec.members.length >= 4) {
-    res.status(400).json({ error: 'Maximum team capacity (4) reached.' });
-    return;
-  }
-  const { name, role, email } = req.body ?? {};
-  if (!name || !email) {
-    res.status(400).json({ error: 'Name and email are required.' });
-    return;
-  }
-
-  const memberName = String(name).trim();
-  const memberId = `HU27-P-${Math.floor(1000 + Math.random() * 8999)}`;
-  teamRec.members.push({
-    id: memberId,
-    name: memberName,
-    role: String(role || 'Core Developer').trim(),
-    email: String(email).trim(),
-    phone: '+91 98000 00000',
-    avatarUrl: createAvatarSvg(memberName, '#B5122A'),
-    isLeader: false,
-    status: 'Pending',
-    college: account.participant.college,
-    branch: 'Engineering & Technology',
-  });
-
-  if (teamRec.id === db.team.id) {
-    db.team.members.push({
-      id: memberId,
-      name: memberName,
-      role: String(role || 'Core Developer').trim(),
-      email: String(email).trim(),
-      avatarUrl: createAvatarSvg(memberName, '#B5122A'),
-      hasCustomAvatar: false,
-      isLeader: false,
-      status: 'Pending',
-      skills: ['Full-Stack'],
-      college: account.participant.college,
-      branch: 'Engineering & Technology',
-      github: '',
-      bio: '',
+    if (user.avatar_storage_path) {
+      await deleteAvatarObject(user.avatar_storage_path).catch(() => {});
+    }
+    await sbUpdate('users', `user_id=eq.${user.user_id}`, {
+      avatar_storage_path: null,
+      avatar_mime_type: null,
+      avatar_updated_at: null,
+      has_custom_avatar: false,
     });
-  }
 
-  const saved = writeDb(db);
-  broadcastSync('team');
-  res.status(201).json({ team: toParticipantPayloadForAccount(saved, account.id)!.team });
-});
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('avatar');
+    res.json({ participant: pub.participant, team: pub.team });
+  })
+);
 
-app.post('/api/payment/submit', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
+app.get(
+  '/api/avatars/:participantId',
+  asyncHandler(async (req, res) => {
+    const requestedCode = paramStr(req.params.participantId);
+    const [adminAuth, vSess, pSess] = await Promise.all([
+      isAdminRequest(req),
+      getSessionFromCookie(req, 'volunteer'),
+      getSessionFromCookie(req, 'participant'),
+    ]);
 
-  const { transactionRef, method, note } = req.body ?? {};
-  if (!transactionRef || String(transactionRef).trim().length < 6) {
-    res.status(400).json({ error: 'Please enter a valid transaction reference ID (min 6 chars).' });
-    return;
-  }
+    if (!adminAuth && !vSess && !pSess) {
+      res.status(401).json({ error: 'Authentication required to view participant photographs.' });
+      return;
+    }
 
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
-  const ref = String(transactionRef).trim().toUpperCase();
-  const payId = `PAY-${Math.floor(200 + Math.random() * 799)}`;
-  const dateStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
-  const methodStr = String(method || 'UPI Instant Transfer');
-  const noteStr = String(note || 'Submitted for verification by participant.');
+    const targetUser = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(requestedCode)}&select=*`
+    );
+    if (!targetUser || !targetUser.avatar_storage_path) {
+      res.status(404).json({ error: 'No custom photograph uploaded for this participant.' });
+      return;
+    }
 
-  account.payment.transactionRef = ref;
-  account.payment.status = 'Pending';
-  account.payment.lastUpdated = new Date().toISOString();
-  account.payment.history.unshift({
-    id: payId,
-    date: dateStr,
-    amount: account.payment.feePerTeam,
-    currency: account.payment.currency,
-    method: methodStr,
-    transactionRef: ref,
-    status: 'Pending',
-    note: noteStr,
-  });
+    const isVolunteerSelf = Boolean(vSess?.userId && targetUser.user_id === vSess.userId);
+    let isParticipantSelfOrTeammate = false;
+    if (pSess?.userId) {
+      if (targetUser.user_id === pSess.userId) {
+        isParticipantSelfOrTeammate = true;
+      } else {
+        const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+          'team_members',
+          `user_id=eq.${pSess.userId}&select=team_id`
+        );
+        if (myMembership) {
+          const targetMembership = await sbSelectSingle<DbTeamMemberRow>(
+            'team_members',
+            `team_id=eq.${myMembership.team_id}&user_id=eq.${targetUser.user_id}&select=team_member_id`
+          );
+          isParticipantSelfOrTeammate = Boolean(targetMembership);
+        }
+      }
+    }
 
-  if (account.id === db.participant.id) {
-    db.payment = structuredClone(account.payment);
-  }
-  if (teamRec) teamRec.paymentStatus = 'Pending';
+    if (!adminAuth && !isVolunteerSelf && !isParticipantSelfOrTeammate) {
+      res.status(403).json({ error: 'Forbidden: participant is outside your registered team.' });
+      return;
+    }
 
-  db.paymentsRegistry.unshift({
-    id: payId,
-    participantId: account.id,
-    participantName: account.participant.name,
-    teamId: account.teamId,
-    teamName: teamRec?.name ?? 'TEAM',
-    amount: account.payment.feePerTeam,
-    currency: account.payment.currency,
-    date: dateStr,
-    method: methodStr,
-    transactionRef: ref,
-    status: 'Pending',
-    note: noteStr,
-  });
+    const fileObj = await downloadAvatarObject(targetUser.avatar_storage_path);
+    if (!fileObj) {
+      res.status(404).json({ error: 'Stored photograph not found.' });
+      return;
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('payments');
-  res.json({ payment: toParticipantPayloadForAccount(saved, account.id)!.payment });
-});
+    res.setHeader('Content-Type', targetUser.avatar_mime_type || fileObj.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    res.send(fileObj.buffer);
+  })
+);
 
-app.patch('/api/schedule/:id/bookmark', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db } = auth;
-  const item = db.schedule.find((s) => s.id === req.params.id);
-  if (!item) {
-    res.status(404).json({ error: 'Schedule item not found' });
-    return;
-  }
-  item.bookmarked = !item.bookmarked;
-  const saved = writeDb(db);
-  res.json({ schedule: toPublicPayload(saved).schedule });
-});
+// ============================================================================
+// PARTICIPANT TEAM, PAYMENT, SCHEDULE, FOOD, ANNOUNCEMENTS & SUPPORT
+// ============================================================================
 
-app.patch('/api/food/:id/confirm', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db } = auth;
-  const item = db.foodSchedule.find((f) => f.id === req.params.id);
-  if (!item) {
-    res.status(404).json({ error: 'Food slot not found' });
-    return;
-  }
-  item.preferenceConfirmed = !item.preferenceConfirmed;
-  const saved = writeDb(db);
-  res.json({ foodSchedule: toPublicPayload(saved).foodSchedule });
-});
+app.patch(
+  '/api/team',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
 
-app.patch('/api/announcements/:id/read', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db } = auth;
-  const item = db.announcements.find((a) => a.id === req.params.id);
-  if (!item) {
-    res.status(404).json({ error: 'Announcement not found' });
-    return;
-  }
-  item.read = true;
-  const saved = writeDb(db);
-  res.json({ announcements: toPublicPayload(saved).announcements });
-});
+    const memberRec = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!memberRec) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!memberRec.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can update team specifications.' });
+      return;
+    }
 
-app.post('/api/announcements/read-all', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db } = auth;
-  db.announcements = db.announcements.map((a) => ({ ...a, read: true }));
-  const saved = writeDb(db);
-  res.json({ announcements: toPublicPayload(saved).announcements });
-});
+    const { name, domain, projectName, projectSummary, repoUrl } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof name === 'string' && name.trim()) patch.team_name = name.trim().toUpperCase().slice(0, 150);
+    if (typeof domain === 'string' && domain.trim()) patch.domain_theme = domain.trim().toUpperCase().slice(0, 150);
+    if (typeof projectName === 'string' && projectName.trim()) {
+      patch.project_name = projectName.trim().toUpperCase().slice(0, 200);
+    }
+    if (typeof projectSummary === 'string') patch.project_summary = projectSummary.trim().slice(0, 1000);
+    if (repoUrl !== undefined) {
+      const cleanRepo = sanitizeHttpUrl(repoUrl);
+      if (cleanRepo === null) {
+        res.status(400).json({ error: 'Repository URL must be a valid http(s) URL.' });
+        return;
+      }
+      patch.repo_url = cleanRepo;
+    }
 
-app.post('/api/contact', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('teams', `team_id=eq.${memberRec.team_id}`, patch);
+    }
 
-  const { subject, category, message } = req.body ?? {};
-  if (!subject || !message) {
-    res.status(400).json({ error: 'Subject and message are required.' });
-    return;
-  }
-  const ticket = {
-    id: `SUP-${Math.floor(400 + Math.random() * 599)}`,
-    subject: String(subject).trim(),
-    category: (category || 'General') as 'General',
-    message: String(message).trim(),
-    status: 'Open' as const,
-    createdAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
-    senderName: account.participant.name,
-    participantId: account.id,
-    teamName: teamRec?.name ?? 'TEAM',
-    read: false,
-  };
-  db.contactTickets.unshift(ticket);
-  const saved = writeDb(db);
-  broadcastSync('contacts');
-  res.status(201).json({
-    contactTickets: toParticipantPayloadForAccount(saved, account.id)!.contactTickets,
-    created: ticket,
-  });
-});
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('team');
+    res.json({ team: pub.team });
+  })
+);
 
-app.post('/api/requests', (req, res) => {
-  const auth = requireParticipantAuth(req, res);
-  if (!auth) return;
-  const { db, account } = auth;
-  const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
+app.post(
+  '/api/team/members',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
 
-  const { category, message } = req.body ?? {};
-  if (!message || String(message).trim().length < 5) {
-    res.status(400).json({ error: 'Please describe your request (minimum 5 characters).' });
-    return;
-  }
-  const requestItem = {
-    id: `REQ-${Math.floor(300 + Math.random() * 699)}`,
-    participantId: account.id,
-    participantName: account.participant.name,
-    teamId: account.teamId,
-    teamName: teamRec?.name ?? 'TEAM',
-    category: (category || 'General Request') as 'General Request',
-    message: String(message).trim(),
-    submittedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
-    status: 'New' as const,
-  };
-  db.participantRequests.unshift(requestItem);
-  const saved = writeDb(db);
-  broadcastSync('requests');
-  res.status(201).json({
-    participantRequests: toParticipantPayloadForAccount(saved, account.id)!.participantRequests,
-    created: requestItem,
-  });
-});
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!myMembership.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can invite or add team members.' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${myMembership.team_id}&select=*`);
+    const existingMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${myMembership.team_id}&select=team_member_id`
+    );
+    if (!team || existingMembers.length >= (team.max_members || 4)) {
+      res.status(400).json({ error: 'Maximum team capacity (4) reached.' });
+      return;
+    }
+
+    const { name, role, email } = req.body ?? {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Valid name and email are required.' });
+      return;
+    }
+
+    const memberCode = `HU27-P-${crypto.randomInt(1000, 9999)}`;
+    await sbInsert('team_members', {
+      team_id: team.team_id,
+      invited_email: cleanEmail,
+      invite_status: 'pending',
+      member_code: memberCode,
+      member_name: String(name).trim().slice(0, 120),
+      member_role: String(role || 'Core Developer').trim().slice(0, 120),
+      college: user.college_name || '',
+      branch: user.branch || 'Engineering & Technology',
+      is_leader: false,
+    });
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { team_size: existingMembers.length + 1 });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('team');
+    res.status(201).json({ team: pub.team });
+  })
+);
+
+app.post(
+  '/api/payment/submit',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const { transactionRef, method, note } = req.body ?? {};
+    if (!transactionRef || String(transactionRef).trim().length < 6) {
+      res.status(400).json({ error: 'Please enter a valid transaction reference ID (min 6 chars).' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${myMembership.team_id}&select=*`);
+    if (!team) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+
+    const ref = String(transactionRef).trim().toUpperCase().slice(0, 100);
+    const payCode = `PAY-${crypto.randomInt(200, 9999)}`;
+
+    await sbInsert('payments', {
+      payment_code: payCode,
+      team_id: team.team_id,
+      participant_id: user.user_id,
+      payer_name: fullNameOf(user).toUpperCase(),
+      member_count: team.team_size || 1,
+      amount: 800,
+      currency: 'INR',
+      upi_or_transaction_id: ref,
+      utr_number: ref,
+      payment_date: new Date().toISOString(),
+      verification_status: 'pending',
+      method: String(method || 'UPI Instant Transfer').slice(0, 80),
+      note: String(note || 'Submitted for verification by participant.').slice(0, 500),
+      verified_by_label: 'Pending Verification',
+    });
+
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { payment_status: 'Pending' });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('payments');
+    res.json({ payment: pub.payment });
+  })
+);
+
+app.patch(
+  '/api/schedule/:id/bookmark',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const scheduleItem = await sbSelectSingle<DbScheduleRow>(
+      'event_schedule',
+      `schedule_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=*`
+    );
+    if (!scheduleItem) {
+      res.status(404).json({ error: 'Schedule item not found' });
+      return;
+    }
+
+    const existing = await sbSelectSingle<{ user_id: number; schedule_id: number }>(
+      'user_schedule_bookmarks',
+      `user_id=eq.${user.user_id}&schedule_id=eq.${scheduleItem.id}&select=*`
+    );
+    if (existing) {
+      await sbDelete(
+        'user_schedule_bookmarks',
+        `user_id=eq.${user.user_id}&schedule_id=eq.${scheduleItem.id}`
+      );
+    } else {
+      await sbInsert('user_schedule_bookmarks', {
+        user_id: user.user_id,
+        schedule_id: scheduleItem.id,
+      });
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ schedule: pub.schedule });
+  })
+);
+
+app.patch(
+  '/api/food/:id/confirm',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const slot = await sbSelectSingle<DbMealSlotRow>(
+      'meal_slots',
+      `slot_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=*`
+    );
+    if (!slot) {
+      res.status(404).json({ error: 'Food slot not found' });
+      return;
+    }
+
+    const existing = await sbSelectSingle<{ confirmed: boolean }>(
+      'user_meal_preferences',
+      `user_id=eq.${user.user_id}&meal_slot_id=eq.${slot.meal_slot_id}&select=*`
+    );
+    const nextConfirmed = existing ? !existing.confirmed : false;
+    await sbInsert(
+      'user_meal_preferences',
+      {
+        user_id: user.user_id,
+        meal_slot_id: slot.meal_slot_id,
+        confirmed: nextConfirmed,
+      },
+      { upsert: true, onConflict: 'user_id,meal_slot_id' }
+    );
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ foodSchedule: pub.foodSchedule });
+  })
+);
+
+app.patch(
+  '/api/announcements/:id/read',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const ann = await sbSelectSingle<DbAnnouncementRow>(
+      'announcements',
+      `ann_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=*`
+    );
+    if (!ann) {
+      res.status(404).json({ error: 'Announcement not found' });
+      return;
+    }
+
+    await sbInsert(
+      'user_announcement_reads',
+      { user_id: user.user_id, announcement_id: ann.id },
+      { upsert: true, onConflict: 'user_id,announcement_id' }
+    );
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ announcements: pub.announcements });
+  })
+);
+
+app.post(
+  '/api/announcements/read-all',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const allAnn = await sbSelect<DbAnnouncementRow>('announcements', 'select=id');
+    if (allAnn.length > 0) {
+      await sbInsert(
+        'user_announcement_reads',
+        allAnn.map((a) => ({ user_id: user.user_id, announcement_id: a.id })),
+        { upsert: true, onConflict: 'user_id,announcement_id' }
+      );
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ announcements: pub.announcements });
+  })
+);
+
+app.post(
+  '/api/contact',
+  asyncHandler(async (req, res) => {
+    const rateCheck = supportLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+    supportLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const { subject, category, message } = req.body ?? {};
+    if (!subject || !message) {
+      res.status(400).json({ error: 'Subject and message are required.' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=team_id`
+    );
+    const team = myMembership
+      ? await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${myMembership.team_id}&select=team_name`)
+      : null;
+
+    const ticketCode = `SUP-${crypto.randomInt(400, 9999)}`;
+    const nowLabel = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+    const [created] = await sbInsert<DbContactMessageRow>('contact_messages', {
+      ticket_code: ticketCode,
+      user_id: user.user_id,
+      participant_code: participantCodeOf(user),
+      sender_name: fullNameOf(user).toUpperCase(),
+      team_name: team?.team_name ?? 'TEAM',
+      subject: String(subject).trim().slice(0, 200),
+      category: String(category || 'General').slice(0, 60),
+      message: String(message).trim().slice(0, 2000),
+      status: 'Open',
+      is_read: false,
+      created_at_label: nowLabel,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('contacts');
+    res.status(201).json({
+      contactTickets: pub.contactTickets,
+      created: {
+        id: created.ticket_code,
+        subject: created.subject,
+        category: created.category,
+        message: created.message,
+        status: created.status,
+        createdAt: created.created_at_label || created.created_at,
+        senderName: created.sender_name ?? undefined,
+        participantId: created.participant_code ?? undefined,
+        teamName: created.team_name ?? undefined,
+        read: created.is_read,
+      },
+    });
+  })
+);
+
+app.post(
+  '/api/requests',
+  asyncHandler(async (req, res) => {
+    const rateCheck = supportLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+    supportLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const { category, message } = req.body ?? {};
+    if (!message || String(message).trim().length < 5) {
+      res.status(400).json({ error: 'Please describe your request (minimum 5 characters).' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=team_id`
+    );
+    const team = myMembership
+      ? await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${myMembership.team_id}&select=team_id,team_name`)
+      : null;
+
+    const reqCode = `REQ-${crypto.randomInt(300, 9999)}`;
+    const nowLabel = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+    const [created] = await sbInsert<DbParticipantRequestRow>('participant_requests', {
+      request_code: reqCode,
+      user_id: user.user_id,
+      participant_code: participantCodeOf(user),
+      participant_name: fullNameOf(user).toUpperCase(),
+      team_id: team?.team_id ?? null,
+      team_name: team?.team_name ?? 'TEAM',
+      category: String(category || 'General Request').slice(0, 80),
+      message: String(message).trim().slice(0, 2000),
+      status: 'New',
+      submitted_at_label: nowLabel,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    broadcastSync('requests');
+    res.status(201).json({
+      participantRequests: pub.participantRequests,
+      created: {
+        id: created.request_code,
+        participantId: created.participant_code,
+        participantName: created.participant_name,
+        teamId: created.team_id ? `TEAM-${created.team_id}` : 'TEAM',
+        teamName: created.team_name,
+        category: created.category,
+        message: created.message,
+        submittedAt: created.submitted_at_label || created.created_at,
+        status: created.status,
+      },
+    });
+  })
+);
 
 // ============================================================================
 // VOLUNTEER (HACKCREW) AUTHENTICATION & PROTECTED ROUTES
 // ============================================================================
 
-app.post('/api/volunteer/login', (req, res) => {
-  const rateCheck = volunteerLoginLimiter.check(req);
-  if (!rateCheck.allowed) {
-    res.status(429).json({
-      error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.`,
+app.post(
+  '/api/volunteer/login',
+  asyncHandler(async (req, res) => {
+    const rateCheck = volunteerLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+
+    await bootstrapSupabaseStore();
+    const { email, username, password } = req.body ?? {};
+    const identifier = email ?? username;
+    if (!identifier || !password) {
+      res.status(400).json({ error: 'Volunteer email address and password are required.' });
+      return;
+    }
+
+    const normalized = String(identifier).trim().toLowerCase();
+    const allMatches = await sbSelect<DbUserRow>('users', 'select=*');
+    const volunteer = allMatches.find(
+      (v) =>
+        v.role === 'volunteer' &&
+        (v.email.toLowerCase() === normalized || (v.username || '').toLowerCase() === normalized)
+    );
+
+    if (!volunteer) {
+      const otherRoleAccount = allMatches.find(
+        (a) =>
+          a.role !== 'volunteer' &&
+          (a.email.toLowerCase() === normalized ||
+            (a.username || '').toLowerCase() === normalized ||
+            (a.participant_code || '').toLowerCase() === normalized)
+      );
+      if (
+        otherRoleAccount?.password_hash &&
+        verifyPasswordArgon2id(String(password), otherRoleAccount.password_hash)
+      ) {
+        const portalPath = otherRoleAccount.role === 'admin' ? '/admin/login' : '/participant/login';
+        const roleLabel = otherRoleAccount.role === 'admin' ? 'Administrator' : 'Participant';
+        res.status(403).json({
+          error: `This is a ${roleLabel} account. Please sign in at ${portalPath}.`,
+        });
+        return;
+      }
+    }
+
+    if (
+      !volunteer ||
+      !volunteer.password_hash ||
+      !verifyPasswordArgon2id(String(password), volunteer.password_hash)
+    ) {
+      volunteerLoginLimiter.recordFailure(req);
+      await logAuthAttempt(volunteer?.user_id ?? null, normalized, 'login_failed', req);
+      res.status(401).json({ error: 'Unauthorized volunteer email or invalid password.' });
+      return;
+    }
+
+    if (!volunteer.active) {
+      res.status(403).json({ error: 'Your HACKCREW volunteer account has been deactivated by an administrator.' });
+      return;
+    }
+
+    volunteerLoginLimiter.reset(req);
+    await sbUpdate('users', `user_id=eq.${volunteer.user_id}`, {
+      last_login_at: new Date().toISOString(),
     });
-    return;
-  }
+    await createRoleSession(res, 'volunteer', participantCodeOf(volunteer), volunteer.user_id);
+    await logAuthAttempt(volunteer.user_id, normalized, 'success', req);
 
-  const db = readDb();
-  const { email, username, password } = req.body ?? {};
-  const identifier = email ?? username;
-  if (!identifier || !password) {
-    res.status(400).json({ error: 'Volunteer email address and password are required.' });
-    return;
-  }
+    res.json({
+      authenticated: true,
+      dashboard: await buildVolunteerDashboardPayload(volunteer.user_id),
+    });
+  })
+);
 
-  const normalized = String(identifier).trim().toLowerCase();
-  const volunteer = db.volunteers.find((v) => v.email.toLowerCase() === normalized);
+app.post(
+  '/api/volunteer/logout',
+  asyncHandler(async (req, res) => {
+    await Promise.all([
+      clearRoleSession(req, res, 'volunteer'),
+      clearRoleSession(req, res, 'gateway'),
+    ]);
+    res.json({ authenticated: false });
+  })
+);
 
-  if (!volunteer || !verifyPasswordArgon2id(String(password), volunteer.passwordHash)) {
-    volunteerLoginLimiter.recordFailure(req);
-    res.status(401).json({ error: 'Unauthorized volunteer email or invalid password.' });
-    return;
-  }
+app.get(
+  '/api/volunteer/dashboard',
+  asyncHandler(async (req, res) => {
+    await bootstrapSupabaseStore();
+    const volunteer = await requireVolunteerAuth(req, res);
+    if (!volunteer) return;
+    const payload = await buildVolunteerDashboardPayload(volunteer.user_id);
+    if (!payload) {
+      res.status(403).json({ error: 'Volunteer access denied.' });
+      return;
+    }
+    res.json(payload);
+  })
+);
 
-  if (!volunteer.active) {
-    res.status(403).json({ error: 'Your HACKCREW volunteer account has been deactivated by an administrator.' });
-    return;
-  }
+app.patch(
+  '/api/volunteer/profile',
+  asyncHandler(async (req, res) => {
+    const volunteer = await requireVolunteerAuth(req, res);
+    if (!volunteer) return;
 
-  volunteerLoginLimiter.reset(req);
-  createRoleSession(db, res, 'volunteer', volunteer.id);
-  const saved = writeDb(db);
-  res.json({
-    authenticated: true,
-    dashboard: toVolunteerPayload(saved, volunteer.id),
-  });
-});
+    const body = req.body ?? {};
+    if (
+      body.role !== undefined ||
+      body.active !== undefined ||
+      body.responsibilities !== undefined ||
+      body.permissions !== undefined
+    ) {
+      res.status(403).json({ error: 'Forbidden: volunteers cannot modify their role or permissions.' });
+      return;
+    }
 
-app.post('/api/volunteer/logout', (req, res) => {
-  const db = readDb();
-  clearRoleSession(db, req, res, 'volunteer');
-  writeDb(db);
-  res.json({ authenticated: false });
-});
+    const patch: Record<string, unknown> = {};
+    if (typeof body.name === 'string' && body.name.trim()) {
+      const { firstName, lastName } = splitFullName(body.name.trim().toUpperCase());
+      patch.first_name = firstName;
+      patch.last_name = lastName;
+    }
+    if (typeof body.email === 'string' && body.email.trim()) {
+      const nextEmail = body.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (nextEmail !== volunteer.email.toLowerCase()) {
+        const collision = await sbSelectSingle<DbUserRow>(
+          'users',
+          `email=eq.${encodeURIComponent(nextEmail)}&select=user_id`
+        );
+        if (collision) {
+          res.status(409).json({ error: 'That email is already registered to another account.' });
+          return;
+        }
+      }
+      patch.email = nextEmail;
+    }
+    if (typeof body.phone === 'string' && body.phone.trim()) {
+      patch.contact_number = body.phone.trim().slice(0, 30);
+    }
+    if (typeof body.bio === 'string') {
+      patch.bio = body.bio.trim().slice(0, 500);
+    }
 
-app.get('/api/volunteer/dashboard', (req, res) => {
-  const auth = requireVolunteerAuth(req, res);
-  if (!auth) return;
-  const payload = toVolunteerPayload(auth.db, auth.volunteerId);
-  if (!payload) {
-    res.status(403).json({ error: 'Volunteer access denied.' });
-    return;
-  }
-  res.json(payload);
-});
+    const [updated] =
+      Object.keys(patch).length > 0
+        ? await sbUpdate<DbUserRow>('users', `user_id=eq.${volunteer.user_id}`, patch)
+        : [volunteer];
 
-app.patch('/api/volunteer/profile', (req, res) => {
-  const auth = requireVolunteerAuth(req, res);
-  if (!auth) return;
+    broadcastSync('volunteer');
+    res.json({ volunteer: sanitizeVolunteer(updated) });
+  })
+);
 
-  const { db, volunteerId } = auth;
-  const volunteer = db.volunteers.find((v) => v.id === volunteerId);
-  if (!volunteer) {
-    res.status(404).json({ error: 'Volunteer record not found.' });
-    return;
-  }
+app.post(
+  '/api/volunteer/avatar',
+  avatarRawParser,
+  asyncHandler(async (req, res) => {
+    const rateCheck = uploadLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many upload attempts. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
+    uploadLimiter.recordFailure(req);
 
-  const body = req.body ?? {};
-  // Strictly forbid changing role, active status, responsibilities, or permissions
-  if (
-    body.role !== undefined ||
-    body.active !== undefined ||
-    body.responsibilities !== undefined ||
-    body.permissions !== undefined
-  ) {
-    res.status(403).json({ error: 'Forbidden: volunteers cannot modify their role or permissions.' });
-    return;
-  }
+    const volunteer = await requireVolunteerAuth(req, res);
+    if (!volunteer) return;
 
-  if (typeof body.name === 'string' && body.name.trim()) volunteer.name = body.name.trim().toUpperCase();
-  if (typeof body.email === 'string' && body.email.trim()) volunteer.email = body.email.trim();
-  if (typeof body.phone === 'string' && body.phone.trim()) volunteer.phone = body.phone.trim();
-  if (typeof body.bio === 'string') volunteer.bio = body.bio.trim();
+    const result = await saveAvatarForUser(volunteer, req.body);
+    if (result.error) {
+      res.status(result.error.status).json({ error: result.error.message });
+      return;
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('volunteer');
-  const updated = saved.volunteers.find((v) => v.id === volunteerId)!;
-  res.json({ volunteer: sanitizeVolunteer(updated) });
-});
+    const updated = (await sbSelectSingle<DbUserRow>(
+      'users',
+      `user_id=eq.${volunteer.user_id}&select=*`
+    ))!;
+    broadcastSync('volunteer');
+    res.json({ volunteer: sanitizeVolunteer(updated) });
+  })
+);
 
-app.post('/api/volunteer/avatar', avatarRawParser, (req, res) => {
-  const auth = requireVolunteerAuth(req, res);
-  if (!auth) return;
+app.delete(
+  '/api/volunteer/avatar',
+  asyncHandler(async (req, res) => {
+    const volunteer = await requireVolunteerAuth(req, res);
+    if (!volunteer) return;
 
-  const result = saveAvatarForId(auth.db, auth.volunteerId, req.body);
-  if (result.error) {
-    res.status(result.error.status).json({ error: result.error.message });
-    return;
-  }
-
-  const saved = writeDb(auth.db);
-  broadcastSync('volunteer');
-  const updated = saved.volunteers.find((v) => v.id === auth.volunteerId)!;
-  res.json({ volunteer: sanitizeVolunteer(updated) });
-});
-
-app.delete('/api/volunteer/avatar', (req, res) => {
-  const auth = requireVolunteerAuth(req, res);
-  if (!auth) return;
-
-  const existing = auth.db.avatars[auth.volunteerId];
-  if (existing) {
-    removeAvatarFile(existing.filename);
-    delete auth.db.avatars[auth.volunteerId];
-  }
-
-  const saved = writeDb(auth.db);
-  broadcastSync('volunteer');
-  const updated = saved.volunteers.find((v) => v.id === auth.volunteerId)!;
-  res.json({ volunteer: sanitizeVolunteer(updated) });
-});
+    if (volunteer.avatar_storage_path) {
+      await deleteAvatarObject(volunteer.avatar_storage_path).catch(() => {});
+    }
+    const [updated] = await sbUpdate<DbUserRow>('users', `user_id=eq.${volunteer.user_id}`, {
+      avatar_storage_path: null,
+      avatar_mime_type: null,
+      avatar_updated_at: null,
+      has_custom_avatar: false,
+    });
+    broadcastSync('volunteer');
+    res.json({ volunteer: sanitizeVolunteer(updated) });
+  })
+);
 
 // ============================================================================
 // ADMINISTRATOR AUTHENTICATION & PROTECTED MANAGEMENT ROUTES
 // ============================================================================
 
-app.post('/api/admin/login', (req, res) => {
-  const rateCheck = adminLoginLimiter.check(req);
-  if (!rateCheck.allowed) {
-    res.status(429).json({
-      error: `Too many failed admin login attempts. Locked for ${rateCheck.retryAfterSec}s.`,
+app.post(
+  '/api/admin/login',
+  asyncHandler(async (req, res) => {
+    const rateCheck = adminLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many failed admin login attempts. Locked for ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+
+    await bootstrapSupabaseStore();
+    const { username, password } = req.body ?? {};
+    if (!username || !password) {
+      res.status(400).json({ error: 'Username and password are required.' });
+      return;
+    }
+
+    const cleanUser = String(username).trim();
+    const normalizedUser = cleanUser.toLowerCase();
+    const admins = await sbSelect<DbUserRow>('users', 'role=eq.admin&select=*');
+    const admin =
+      admins.find(
+        (a) =>
+          (a.username || '').toLowerCase() === normalizedUser ||
+          a.email.toLowerCase() === normalizedUser
+      ) ?? null;
+
+    if (!admin || !admin.password_hash || !verifyPasswordArgon2id(String(password), admin.password_hash)) {
+      adminLoginLimiter.recordFailure(req);
+      await logAuthAttempt(admin?.user_id ?? null, cleanUser, 'login_failed', req);
+      res.status(401).json({ error: 'Invalid administrator credentials.' });
+      return;
+    }
+
+    adminLoginLimiter.reset(req);
+    const [updated] = await sbUpdate<DbUserRow>('users', `user_id=eq.${admin.user_id}`, {
+      last_login_at: new Date().toISOString(),
     });
-    return;
-  }
+    await createRoleSession(res, 'admin', admin.username || 'admin', admin.user_id);
+    await logAuthAttempt(admin.user_id, cleanUser, 'success', req);
 
-  const db = readDb();
-  const { username, password } = req.body ?? {};
-  if (!username || !password) {
-    res.status(400).json({ error: 'Username and password are required.' });
-    return;
-  }
+    res.json({
+      authenticated: true,
+      mustChangePassword: Boolean(updated.must_change_password),
+      admin: sanitizeAdmin(updated),
+    });
+  })
+);
 
-  const matchesUser = String(username).trim() === db.adminAccount.username;
-  const matchesPass = verifyPasswordArgon2id(String(password), db.adminAccount.passwordHash);
+app.post(
+  '/api/admin/logout',
+  asyncHandler(async (req, res) => {
+    await Promise.all([
+      clearRoleSession(req, res, 'admin'),
+      clearRoleSession(req, res, 'gateway'),
+    ]);
+    res.json({ authenticated: false });
+  })
+);
 
-  if (!matchesUser || !matchesPass) {
-    adminLoginLimiter.recordFailure(req);
-    res.status(401).json({ error: 'Invalid administrator credentials.' });
-    return;
-  }
+app.get(
+  '/api/admin/me',
+  asyncHandler(async (req, res) => {
+    await bootstrapSupabaseStore();
+    const session = await getSessionFromCookie(req, 'admin');
+    if (!session?.userId) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    const admin = await sbSelectSingle<DbUserRow>(
+      'users',
+      `user_id=eq.${session.userId}&role=eq.admin&select=*`
+    );
+    if (!admin) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    res.json({
+      authenticated: true,
+      mustChangePassword: Boolean(admin.must_change_password),
+      admin: sanitizeAdmin(admin),
+    });
+  })
+);
 
-  adminLoginLimiter.reset(req);
-  db.adminAccount.lastLoginAt = new Date().toISOString();
-  createRoleSession(db, res, 'admin', db.adminAccount.username);
-  const saved = writeDb(db);
+app.post(
+  '/api/admin/change-password',
+  asyncHandler(async (req, res) => {
+    const rateCheck = passwordChangeLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: `Too many password attempts. Retry in ${rateCheck.retryAfterSec}s.` });
+      return;
+    }
 
-  res.json({
-    authenticated: true,
-    mustChangePassword: saved.adminAccount.mustChangePassword,
-    admin: sanitizeAdmin(saved.adminAccount),
-  });
-});
+    const admin = await requireAdminAuth(req, res, false);
+    if (!admin) return;
 
-app.post('/api/admin/logout', (req, res) => {
-  const db = readDb();
-  clearRoleSession(db, req, res, 'admin');
-  writeDb(db);
-  res.json({ authenticated: false });
-});
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (!currentPassword || !newPassword) {
+      res.status(400).json({ error: 'Current password and new password are required.' });
+      return;
+    }
 
-app.get('/api/admin/me', (req, res) => {
-  const db = readDb();
-  const adminSubject = getSessionFromCookie(db, req, 'admin');
-  if (!adminSubject) {
-    res.status(401).json({ authenticated: false });
-    return;
-  }
-  res.json({
-    authenticated: true,
-    mustChangePassword: db.adminAccount.mustChangePassword,
-    admin: sanitizeAdmin(db.adminAccount),
-  });
-});
+    if (!admin.password_hash || !verifyPasswordArgon2id(String(currentPassword), admin.password_hash)) {
+      passwordChangeLimiter.recordFailure(req);
+      res.status(401).json({ error: 'Current password is incorrect.' });
+      return;
+    }
 
-app.post('/api/admin/change-password', (req, res) => {
-  const db = requireAdminAuth(req, res, false);
-  if (!db) return;
+    const nextPass = String(newPassword);
+    if (nextPass.length < 8) {
+      res.status(400).json({ error: 'New password must be at least 8 characters long.' });
+      return;
+    }
 
-  const { currentPassword, newPassword } = req.body ?? {};
-  if (!currentPassword || !newPassword) {
-    res.status(400).json({ error: 'Current password and new password are required.' });
-    return;
-  }
+    if (verifyPasswordArgon2id(nextPass, admin.password_hash)) {
+      res.status(400).json({ error: 'New password must be different from the current initial password.' });
+      return;
+    }
 
-  if (!verifyPasswordArgon2id(String(currentPassword), db.adminAccount.passwordHash)) {
-    res.status(401).json({ error: 'Current password is incorrect.' });
-    return;
-  }
+    passwordChangeLimiter.reset(req);
+    const [updated] = await sbUpdate<DbUserRow>('users', `user_id=eq.${admin.user_id}`, {
+      password_hash: hashPasswordArgon2id(nextPass),
+      must_change_password: false,
+    });
 
-  const nextPass = String(newPassword);
-  if (nextPass.length < 8) {
-    res.status(400).json({ error: 'New password must be at least 8 characters long.' });
-    return;
-  }
+    res.json({
+      ok: true,
+      mustChangePassword: false,
+      admin: sanitizeAdmin(updated),
+    });
+  })
+);
 
-  if (verifyPasswordArgon2id(nextPass, db.adminAccount.passwordHash)) {
-    res.status(400).json({ error: 'New password must be different from the current initial password.' });
-    return;
-  }
+app.get(
+  '/api/admin/dashboard',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+    res.json(await buildAdminDashboardPayload());
+  })
+);
 
-  db.adminAccount.passwordHash = hashPasswordArgon2id(nextPass);
-  db.adminAccount.mustChangePassword = false;
-  const saved = writeDb(db);
+app.patch(
+  '/api/admin/profile',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  res.json({
-    ok: true,
-    mustChangePassword: false,
-    admin: sanitizeAdmin(saved.adminAccount),
-  });
-});
+    const { name, email, phone } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof name === 'string' && name.trim()) {
+      const { firstName, lastName } = splitFullName(name.trim().toUpperCase());
+      patch.first_name = firstName;
+      patch.last_name = lastName;
+    }
+    if (typeof email === 'string' && email.trim()) patch.email = email.trim();
+    if (typeof phone === 'string' && phone.trim()) patch.contact_number = phone.trim();
 
-app.get('/api/admin/dashboard', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-  res.json(toAdminPayload(db));
-});
+    const [updated] =
+      Object.keys(patch).length > 0
+        ? await sbUpdate<DbUserRow>('users', `user_id=eq.${admin.user_id}`, patch)
+        : [admin];
 
-app.patch('/api/admin/profile', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const { name, email, phone } = req.body ?? {};
-  if (typeof name === 'string' && name.trim()) db.adminAccount.name = name.trim().toUpperCase();
-  if (typeof email === 'string' && email.trim()) db.adminAccount.email = email.trim();
-  if (typeof phone === 'string' && phone.trim()) db.adminAccount.phone = phone.trim();
-
-  const saved = writeDb(db);
-  res.json({ admin: sanitizeAdmin(saved.adminAccount) });
-});
+    res.json({ admin: sanitizeAdmin(updated) });
+  })
+);
 
 // ---------------- CENTRALIZED SHARED TIMER CONTROL (ADMIN ONLY) ----------------
 
-function appendTimerAudit(
-  db: StoreSchema,
+async function appendTimerAudit(
+  adminUsername: string,
   action: 'Started' | 'Stopped' | 'Resumed' | 'Reset' | 'Duration Changed',
   detail: string
-): void {
-  db.eventTimer.auditLog.unshift({
-    id: `TMR-${Math.floor(100 + Math.random() * 899)}`,
+): Promise<void> {
+  await sbInsert('timer_audit_logs', {
+    audit_code: `TMR-${crypto.randomInt(100, 999)}`,
     action,
-    adminUsername: db.adminAccount.username,
-    timestamp: new Date().toISOString(),
+    admin_username: adminUsername,
     detail,
   });
-  if (db.eventTimer.auditLog.length > 50) {
-    db.eventTimer.auditLog = db.eventTimer.auditLog.slice(0, 50);
-  }
 }
 
-app.post('/api/admin/timer/start', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/timer/start',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const nowIso = new Date().toISOString();
-  const live = computeLiveTimerSnapshot(db.eventTimer);
-  if (live.status === 'running') {
-    res.json({ eventTimer: live });
-    return;
-  }
+    const live = await getLiveEventTimer();
+    if (live.status === 'running') {
+      res.json({ eventTimer: live });
+      return;
+    }
 
-  const startRem = live.remainingSeconds > 0 ? live.remainingSeconds : db.eventTimer.durationSeconds;
-  db.eventTimer.remainingSecondsAtUpdate = startRem;
-  db.eventTimer.remainingSeconds = startRem;
-  db.eventTimer.status = 'running';
-  db.eventTimer.startedAt = db.eventTimer.startedAt ?? nowIso;
-  db.eventTimer.lastUpdatedAt = nowIso;
-  db.eventTimer.updatedBy = db.adminAccount.username;
-  appendTimerAudit(db, 'Started', `Timer started with ${Math.floor(startRem / 3600)}h remaining.`);
+    const nowIso = new Date().toISOString();
+    const startRem = live.remainingSeconds > 0 ? live.remainingSeconds : live.durationSeconds;
+    await sbUpdate<DbEventTimerRow>('event_timer', 'id=eq.1', {
+      remaining_seconds_at_update: startRem,
+      remaining_seconds: startRem,
+      status: 'running',
+      started_at: live.startedAt ?? nowIso,
+      last_updated_at: nowIso,
+      updated_by: admin.username || 'admin',
+    });
+    await appendTimerAudit(
+      admin.username || 'admin',
+      'Started',
+      `Timer started with ${Math.floor(startRem / 3600)}h remaining.`
+    );
 
-  const saved = writeDb(db);
-  const snap = computeLiveTimerSnapshot(saved.eventTimer);
-  broadcastTimer();
-  res.json({ eventTimer: snap });
-});
+    const snap = await getLiveEventTimer();
+    await broadcastTimer();
+    res.json({ eventTimer: snap });
+  })
+);
 
-app.post('/api/admin/timer/stop', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/timer/stop',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const live = computeLiveTimerSnapshot(db.eventTimer);
-  const nowIso = new Date().toISOString();
-  db.eventTimer.remainingSecondsAtUpdate = live.remainingSeconds;
-  db.eventTimer.remainingSeconds = live.remainingSeconds;
-  db.eventTimer.status = 'paused';
-  db.eventTimer.lastUpdatedAt = nowIso;
-  db.eventTimer.updatedBy = db.adminAccount.username;
-  appendTimerAudit(db, 'Stopped', `Timer paused at ${live.remainingSeconds}s remaining.`);
+    const live = await getLiveEventTimer();
+    const nowIso = new Date().toISOString();
+    await sbUpdate<DbEventTimerRow>('event_timer', 'id=eq.1', {
+      remaining_seconds_at_update: live.remainingSeconds,
+      remaining_seconds: live.remainingSeconds,
+      status: 'paused',
+      last_updated_at: nowIso,
+      updated_by: admin.username || 'admin',
+    });
+    await appendTimerAudit(
+      admin.username || 'admin',
+      'Stopped',
+      `Timer paused at ${live.remainingSeconds}s remaining.`
+    );
 
-  const saved = writeDb(db);
-  const snap = computeLiveTimerSnapshot(saved.eventTimer);
-  broadcastTimer();
-  res.json({ eventTimer: snap });
-});
+    const snap = await getLiveEventTimer();
+    await broadcastTimer();
+    res.json({ eventTimer: snap });
+  })
+);
 
-app.post('/api/admin/timer/resume', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/timer/resume',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  if (db.eventTimer.remainingSecondsAtUpdate <= 0) {
-    res.status(400).json({ error: 'Timer has 0 seconds remaining. Reset or change duration first.' });
-    return;
-  }
+    const live = await getLiveEventTimer();
+    if (live.remainingSecondsAtUpdate <= 0) {
+      res.status(400).json({ error: 'Timer has 0 seconds remaining. Reset or change duration first.' });
+      return;
+    }
 
-  const nowIso = new Date().toISOString();
-  db.eventTimer.status = 'running';
-  db.eventTimer.startedAt = db.eventTimer.startedAt ?? nowIso;
-  db.eventTimer.lastUpdatedAt = nowIso;
-  db.eventTimer.updatedBy = db.adminAccount.username;
-  appendTimerAudit(
-    db,
-    'Resumed',
-    `Timer resumed from ${db.eventTimer.remainingSecondsAtUpdate}s remaining.`
-  );
+    const nowIso = new Date().toISOString();
+    await sbUpdate<DbEventTimerRow>('event_timer', 'id=eq.1', {
+      status: 'running',
+      started_at: live.startedAt ?? nowIso,
+      last_updated_at: nowIso,
+      updated_by: admin.username || 'admin',
+    });
+    await appendTimerAudit(
+      admin.username || 'admin',
+      'Resumed',
+      `Timer resumed from ${live.remainingSecondsAtUpdate}s remaining.`
+    );
 
-  const saved = writeDb(db);
-  const snap = computeLiveTimerSnapshot(saved.eventTimer);
-  broadcastTimer();
-  res.json({ eventTimer: snap });
-});
+    const snap = await getLiveEventTimer();
+    await broadcastTimer();
+    res.json({ eventTimer: snap });
+  })
+);
 
-app.post('/api/admin/timer/reset', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/timer/reset',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const nowIso = new Date().toISOString();
-  db.eventTimer.remainingSecondsAtUpdate = db.eventTimer.durationSeconds;
-  db.eventTimer.remainingSeconds = db.eventTimer.durationSeconds;
-  db.eventTimer.status = 'idle';
-  db.eventTimer.startedAt = null;
-  db.eventTimer.lastUpdatedAt = nowIso;
-  db.eventTimer.updatedBy = db.adminAccount.username;
-  appendTimerAudit(
-    db,
-    'Reset',
-    `Timer reset to configured duration (${(db.eventTimer.durationSeconds / 3600).toFixed(2)} hours).`
-  );
+    const live = await getLiveEventTimer();
+    const nowIso = new Date().toISOString();
+    await sbUpdate<DbEventTimerRow>('event_timer', 'id=eq.1', {
+      remaining_seconds_at_update: live.durationSeconds,
+      remaining_seconds: live.durationSeconds,
+      status: 'idle',
+      started_at: null,
+      last_updated_at: nowIso,
+      updated_by: admin.username || 'admin',
+    });
+    await appendTimerAudit(
+      admin.username || 'admin',
+      'Reset',
+      `Timer reset to configured duration (${(live.durationSeconds / 3600).toFixed(2)} hours).`
+    );
 
-  const saved = writeDb(db);
-  const snap = computeLiveTimerSnapshot(saved.eventTimer);
-  broadcastTimer();
-  res.json({ eventTimer: snap });
-});
+    const snap = await getLiveEventTimer();
+    await broadcastTimer();
+    res.json({ eventTimer: snap });
+  })
+);
 
-app.post('/api/admin/timer/duration', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/timer/duration',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const { durationSeconds, hours, minutes } = req.body ?? {};
-  let nextSeconds = Number(durationSeconds);
-  if (!Number.isFinite(nextSeconds) || nextSeconds <= 0) {
-    const h = Number(hours ?? 0);
-    const m = Number(minutes ?? 0);
-    nextSeconds = Math.round(h * 3600 + m * 60);
-  }
+    const { durationSeconds, hours, minutes } = req.body ?? {};
+    let nextSeconds = Number(durationSeconds);
+    if (!Number.isFinite(nextSeconds) || nextSeconds <= 0) {
+      const h = Number(hours ?? 0);
+      const m = Number(minutes ?? 0);
+      nextSeconds = Math.round(h * 3600 + m * 60);
+    }
 
-  if (!Number.isFinite(nextSeconds) || nextSeconds < 60 || nextSeconds > 360 * 3600) {
-    res.status(400).json({ error: 'Duration must be between 1 minute and 360 hours.' });
-    return;
-  }
+    if (!Number.isFinite(nextSeconds) || nextSeconds < 60 || nextSeconds > 360 * 3600) {
+      res.status(400).json({ error: 'Duration must be between 1 minute and 360 hours.' });
+      return;
+    }
 
-  const nowIso = new Date().toISOString();
-  db.eventTimer.durationSeconds = nextSeconds;
-  db.eventTimer.remainingSecondsAtUpdate = nextSeconds;
-  db.eventTimer.remainingSeconds = nextSeconds;
-  db.eventTimer.status = 'idle';
-  db.eventTimer.startedAt = null;
-  db.eventTimer.lastUpdatedAt = nowIso;
-  db.eventTimer.updatedBy = db.adminAccount.username;
-  appendTimerAudit(
-    db,
-    'Duration Changed',
-    `Duration set to ${Math.floor(nextSeconds / 3600)}h ${Math.floor((nextSeconds % 3600) / 60)}m.`
-  );
+    const nowIso = new Date().toISOString();
+    await sbUpdate<DbEventTimerRow>('event_timer', 'id=eq.1', {
+      duration_seconds: nextSeconds,
+      remaining_seconds_at_update: nextSeconds,
+      remaining_seconds: nextSeconds,
+      status: 'idle',
+      started_at: null,
+      last_updated_at: nowIso,
+      updated_by: admin.username || 'admin',
+    });
+    await appendTimerAudit(
+      admin.username || 'admin',
+      'Duration Changed',
+      `Duration set to ${Math.floor(nextSeconds / 3600)}h ${Math.floor((nextSeconds % 3600) / 60)}m.`
+    );
 
-  const saved = writeDb(db);
-  const snap = computeLiveTimerSnapshot(saved.eventTimer);
-  broadcastTimer();
-  res.json({ eventTimer: snap });
-});
+    const snap = await getLiveEventTimer();
+    await broadcastTimer();
+    res.json({ eventTimer: snap });
+  })
+);
 
 // ---------------- ADMIN TEAM & PARTICIPANT MANAGEMENT ----------------
 
-app.patch('/api/admin/teams/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const team = db.teamsRegistry.find((t) => t.id === req.params.id);
-  if (!team) {
-    res.status(404).json({ error: 'Team not found.' });
-    return;
+async function resolveTeamByParam(idParam: string): Promise<DbTeamRow | null> {
+  const numMatch = idParam.match(/^(?:TEAM-)?(\d+)$/i);
+  if (numMatch) {
+    const byId = await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${numMatch[1]}&select=*`);
+    if (byId) return byId;
   }
+  return sbSelectSingle<DbTeamRow>('teams', `team_code=eq.${encodeURIComponent(idParam)}&select=*`);
+}
 
-  const { registrationStatus, tableNumber, mentorAssigned } = req.body ?? {};
-  if (registrationStatus === 'Confirmed' || registrationStatus === 'Pending') {
-    team.registrationStatus = registrationStatus;
-    if (team.id === db.team.id) {
-      db.payment.registrationStatus = registrationStatus;
-      db.ticket.registrationStatus = registrationStatus;
+app.patch(
+  '/api/admin/teams/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const team = await resolveTeamByParam(paramStr(req.params.id));
+    if (!team) {
+      res.status(404).json({ error: 'Team not found.' });
+      return;
     }
-  }
-  if (typeof tableNumber === 'string' && tableNumber.trim()) {
-    team.tableNumber = tableNumber.trim().toUpperCase();
-    if (team.id === db.team.id) db.team.tableNumber = team.tableNumber;
-  }
-  if (typeof mentorAssigned === 'string' && mentorAssigned.trim()) {
-    team.mentorAssigned = mentorAssigned.trim();
-    if (team.id === db.team.id) db.team.mentorAssigned = team.mentorAssigned;
-  }
 
-  const saved = writeDb(db);
-  broadcastSync('teams');
-  res.json(toAdminPayload(saved));
-});
+    const { registrationStatus, tableNumber, mentorAssigned } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    const ticketPatch: Record<string, unknown> = {};
 
-app.patch('/api/admin/participants/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const targetId = req.params.id;
-  const { status, checkInStatus } = req.body ?? {};
-
-  let found = false;
-  for (const team of db.teamsRegistry) {
-    const m = team.members.find((mem) => mem.id === targetId);
-    if (m) {
-      found = true;
-      if (status === 'Confirmed' || status === 'Pending') m.status = status;
+    if (registrationStatus === 'Confirmed' || registrationStatus === 'Pending') {
+      patch.registration_status = registrationStatus;
+      ticketPatch.registration_status = registrationStatus;
     }
-  }
-  if (targetId === db.participant.id) {
-    found = true;
-    if (checkInStatus === 'Not Checked In' || checkInStatus === 'Pre-Verified' || checkInStatus === 'Checked In') {
-      db.participant.checkInStatus = checkInStatus;
+    if (typeof tableNumber === 'string' && tableNumber.trim()) {
+      const bay = tableNumber.trim().toUpperCase();
+      patch.table_number = bay;
+      ticketPatch.seat_zone = bay;
     }
-    const primaryMem = db.team.members.find((m) => m.id === targetId);
-    if (primaryMem && (status === 'Confirmed' || status === 'Pending')) {
-      primaryMem.status = status;
+    if (typeof mentorAssigned === 'string' && mentorAssigned.trim()) {
+      patch.mentor_assigned = mentorAssigned.trim();
     }
-  }
 
-  if (!found) {
-    res.status(404).json({ error: 'Participant not found.' });
-    return;
-  }
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('teams', `team_id=eq.${team.team_id}`, patch);
+    }
+    if (Object.keys(ticketPatch).length > 0) {
+      await sbUpdate('tickets', `team_id=eq.${team.team_id}`, ticketPatch);
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('participants');
-  res.json(toAdminPayload(saved));
-});
+    broadcastSync('teams');
+    res.json(await buildAdminDashboardPayload());
+  })
+);
+
+app.patch(
+  '/api/admin/participants/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const targetId = paramStr(req.params.id);
+    const { status, checkInStatus } = req.body ?? {};
+
+    const user = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(targetId)}&role=eq.participant&select=*`
+    );
+
+    if (!user) {
+      res.status(404).json({ error: 'Participant not found.' });
+      return;
+    }
+
+    if (status === 'Confirmed' || status === 'Pending') {
+      await sbUpdate('team_members', `user_id=eq.${user.user_id}`, {
+        invite_status: status === 'Confirmed' ? 'accepted' : 'pending',
+      });
+    }
+
+    if (
+      checkInStatus === 'Not Checked In' ||
+      checkInStatus === 'Pre-Verified' ||
+      checkInStatus === 'Checked In'
+    ) {
+      await sbUpdate('users', `user_id=eq.${user.user_id}`, {
+        check_in_status: checkInStatus,
+      });
+      await sbUpdate('tickets', `user_id=eq.${user.user_id}`, {
+        entry_status:
+          checkInStatus === 'Checked In'
+            ? 'checked_in'
+            : checkInStatus === 'Pre-Verified'
+            ? 'pre_verified'
+            : 'pending',
+        checked_in_at: checkInStatus === 'Checked In' ? new Date().toISOString() : null,
+      });
+    }
+
+    broadcastSync('participants');
+    res.json(await buildAdminDashboardPayload());
+  })
+);
 
 // ---------------- ADMIN PAYMENT HISTORY & VERIFICATION ----------------
 
-app.patch('/api/admin/payments/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.patch(
+  '/api/admin/payments/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const payment = db.paymentsRegistry.find((p) => p.id === req.params.id);
-  if (!payment) {
-    res.status(404).json({ error: 'Payment record not found.' });
-    return;
-  }
-
-  const { status, evidenceNote } = req.body ?? {};
-  const validStatuses = ['Verified', 'Pending', 'Failed', 'Rejected', 'Refunded'];
-  if (!validStatuses.includes(status)) {
-    res.status(400).json({ error: 'Invalid payment status.' });
-    return;
-  }
-  if (!evidenceNote || String(evidenceNote).trim().length < 5) {
-    res.status(400).json({ error: 'Verification evidence/audit note is required (min 5 chars).' });
-    return;
-  }
-
-  const prevStatus = payment.status;
-  payment.status = status;
-  payment.note = String(evidenceNote).trim();
-
-  const team = db.teamsRegistry.find((t) => t.id === payment.teamId);
-  if (team) {
-    team.paymentStatus = status;
-  }
-
-  // Sync primary participant payment history if matching
-  if (payment.teamId === db.team.id) {
-    if (status === 'Verified' || status === 'Pending' || status === 'Rejected') {
-      db.payment.status = status;
-      db.payment.lastUpdated = new Date().toISOString();
-      db.payment.verifiedBy = `Admin (${db.adminAccount.username})`;
+    const payParam = paramStr(req.params.id);
+    let payment = await sbSelectSingle<DbPaymentRow>(
+      'payments',
+      `payment_code=eq.${encodeURIComponent(payParam)}&select=*`
+    );
+    if (!payment && /^\d+$/.test(payParam)) {
+      payment = await sbSelectSingle<DbPaymentRow>(
+        'payments',
+        `payment_id=eq.${payParam}&select=*`
+      );
     }
-    const histMatch = db.payment.history.find((h) => h.id === payment.id);
-    if (histMatch && (status === 'Verified' || status === 'Pending' || status === 'Rejected')) {
-      histMatch.status = status;
-      histMatch.note = payment.note;
+    if (!payment) {
+      res.status(404).json({ error: 'Payment record not found.' });
+      return;
     }
-  }
 
-  db.paymentAuditLog.unshift({
-    id: `PAUD-${Math.floor(100 + Math.random() * 899)}`,
-    paymentId: payment.id,
-    previousStatus: prevStatus,
-    newStatus: status,
-    adminUsername: db.adminAccount.username,
-    timestamp: new Date().toISOString(),
-    evidenceNote: String(evidenceNote).trim(),
-  });
+    const { status, evidenceNote } = req.body ?? {};
+    const validStatuses = ['Verified', 'Pending', 'Failed', 'Rejected', 'Refunded'];
+    if (!validStatuses.includes(status)) {
+      res.status(400).json({ error: 'Invalid payment status.' });
+      return;
+    }
+    if (!evidenceNote || String(evidenceNote).trim().length < 5) {
+      res.status(400).json({ error: 'Verification evidence/audit note is required (min 5 chars).' });
+      return;
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('payments');
-  res.json(toAdminPayload(saved));
-});
+    const prevStatus = payment.verification_status;
+    const nextDbStatus = mapUiPaymentStatusToDb(status);
+    const cleanNote = String(evidenceNote).trim();
+    const adminName = admin.username || 'admin';
+
+    await sbUpdate('payments', `payment_id=eq.${payment.payment_id}`, {
+      verification_status: nextDbStatus,
+      note: cleanNote,
+      verified_by_admin_id: admin.user_id,
+      verified_by_label: `Admin (${adminName})`,
+    });
+
+    await sbUpdate('teams', `team_id=eq.${payment.team_id}`, {
+      payment_status: status,
+    });
+
+    await sbInsert('payment_audit_logs', {
+      audit_code: `PAUD-${crypto.randomInt(100, 9999)}`,
+      payment_id: payment.payment_id,
+      payment_code: payment.payment_code || `PAY-${payment.payment_id}`,
+      previous_status: prevStatus,
+      new_status: status,
+      admin_username: adminName,
+      evidence_note: cleanNote,
+    });
+
+    broadcastSync('payments');
+    res.json(await buildAdminDashboardPayload());
+  })
+);
 
 // ---------------- ADMIN EVENT SCHEDULE CRUD ----------------
 
-app.post('/api/admin/schedule', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const { day, dateLabel, time, endTime, title, description, venue, category, progress } = req.body ?? {};
-  if (!day || !time || !title || !venue) {
-    res.status(400).json({ error: 'Day, start time, title, and venue are required.' });
-    return;
-  }
-
-  db.schedule.push({
-    id: `SCH-${Math.floor(10 + Math.random() * 89)}`,
-    day: String(day).trim().toUpperCase(),
-    dateLabel: String(dateLabel || '19 FEB 2027').trim().toUpperCase(),
-    time: String(time).trim(),
-    endTime: endTime ? String(endTime).trim() : undefined,
-    title: String(title).trim(),
-    description: String(description || '').trim(),
-    venue: String(venue).trim(),
-    category: (category || 'Coding') as 'Coding',
-    progress: (progress || 'upcoming') as 'upcoming',
+function mapScheduleRow(s: DbScheduleRow) {
+  return {
+    id: s.schedule_code,
+    day: s.day_label,
+    dateLabel: s.date_label,
+    time: s.time_label,
+    endTime: s.end_time ?? undefined,
+    title: s.title,
+    description: s.description,
+    venue: s.venue,
+    category: s.category,
+    progress: s.progress,
     bookmarked: false,
-  });
+  };
+}
 
-  const saved = writeDb(db);
-  broadcastSync('schedule');
-  res.status(201).json({ schedule: saved.schedule });
-});
+app.post(
+  '/api/admin/schedule',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-app.patch('/api/admin/schedule/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const item = db.schedule.find((s) => s.id === req.params.id);
-  if (!item) {
-    res.status(404).json({ error: 'Schedule item not found.' });
-    return;
-  }
-
-  const fields = ['day', 'dateLabel', 'time', 'endTime', 'title', 'description', 'venue', 'category', 'progress'] as const;
-  const body = req.body ?? {};
-  for (const field of fields) {
-    if (body[field] !== undefined) {
-      (item as unknown as Record<string, unknown>)[field] = body[field];
+    const { day, dateLabel, time, endTime, title, description, venue, category, progress } = req.body ?? {};
+    if (!day || !time || !title || !venue) {
+      res.status(400).json({ error: 'Day, start time, title, and venue are required.' });
+      return;
     }
-  }
 
-  const saved = writeDb(db);
-  broadcastSync('schedule');
-  res.json({ schedule: saved.schedule });
-});
+    const validCategories = ['Check-In', 'Ceremony', 'Coding', 'Mentoring', 'Judging', 'Break'];
+    const validProgress = ['completed', 'upcoming', 'next'];
 
-app.delete('/api/admin/schedule/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+    await sbInsert('event_schedule', {
+      schedule_code: `SCH-${crypto.randomInt(10, 999)}`,
+      day_label: String(day).trim().toUpperCase(),
+      date_label: String(dateLabel || '19 FEB 2027').trim().toUpperCase(),
+      time_label: String(time).trim(),
+      end_time: endTime ? String(endTime).trim() : null,
+      title: String(title).trim(),
+      description: String(description || '').trim(),
+      venue: String(venue).trim(),
+      category: validCategories.includes(category) ? category : 'Coding',
+      progress: validProgress.includes(progress) ? progress : 'upcoming',
+      sort_order: 99,
+    });
 
-  const before = db.schedule.length;
-  db.schedule = db.schedule.filter((s) => s.id !== req.params.id);
-  if (db.schedule.length === before) {
-    res.status(404).json({ error: 'Schedule item not found.' });
-    return;
-  }
+    const all = await sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc');
+    broadcastSync('schedule');
+    res.status(201).json({ schedule: all.map(mapScheduleRow) });
+  })
+);
 
-  const saved = writeDb(db);
-  broadcastSync('schedule');
-  res.json({ schedule: saved.schedule });
-});
+app.patch(
+  '/api/admin/schedule/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const existing = await sbSelectSingle<DbScheduleRow>(
+      'event_schedule',
+      `schedule_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=id`
+    );
+    if (!existing) {
+      res.status(404).json({ error: 'Schedule item not found.' });
+      return;
+    }
+
+    const body = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof body.day === 'string' && body.day.trim()) patch.day_label = body.day.trim().toUpperCase();
+    if (typeof body.dateLabel === 'string' && body.dateLabel.trim()) {
+      patch.date_label = body.dateLabel.trim().toUpperCase();
+    }
+    if (typeof body.time === 'string' && body.time.trim()) patch.time_label = body.time.trim();
+    if (body.endTime !== undefined) patch.end_time = body.endTime ? String(body.endTime).trim() : null;
+    if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim();
+    if (typeof body.description === 'string') patch.description = body.description.trim();
+    if (typeof body.venue === 'string' && body.venue.trim()) patch.venue = body.venue.trim();
+    if (['Check-In', 'Ceremony', 'Coding', 'Mentoring', 'Judging', 'Break'].includes(body.category)) {
+      patch.category = body.category;
+    }
+    if (['completed', 'upcoming', 'next'].includes(body.progress)) {
+      patch.progress = body.progress;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('event_schedule', `id=eq.${existing.id}`, patch);
+    }
+
+    const all = await sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc');
+    broadcastSync('schedule');
+    res.json({ schedule: all.map(mapScheduleRow) });
+  })
+);
+
+app.delete(
+  '/api/admin/schedule/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const deleted = await sbDelete<DbScheduleRow>(
+      'event_schedule',
+      `schedule_code=eq.${encodeURIComponent(paramStr(req.params.id))}`
+    );
+    if (deleted.length === 0) {
+      res.status(404).json({ error: 'Schedule item not found.' });
+      return;
+    }
+
+    const all = await sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc');
+    broadcastSync('schedule');
+    res.json({ schedule: all.map(mapScheduleRow) });
+  })
+);
 
 // ---------------- ADMIN PARTICIPANT REQUESTS & CONTACT MESSAGES ----------------
 
-app.patch('/api/admin/requests/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.patch(
+  '/api/admin/requests/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const item = db.participantRequests.find((r) => r.id === req.params.id);
-  if (!item) {
-    res.status(404).json({ error: 'Request not found.' });
-    return;
-  }
+    const existing = await sbSelectSingle<DbParticipantRequestRow>(
+      'participant_requests',
+      `request_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=id`
+    );
+    if (!existing) {
+      res.status(404).json({ error: 'Request not found.' });
+      return;
+    }
 
-  const { status, adminNote } = req.body ?? {};
-  if (status === 'New' || status === 'Under Review' || status === 'Resolved' || status === 'Rejected') {
-    item.status = status;
-  }
-  if (typeof adminNote === 'string') item.adminNote = adminNote.trim();
+    const { status, adminNote } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (status === 'New' || status === 'Under Review' || status === 'Resolved' || status === 'Rejected') {
+      patch.status = status;
+    }
+    if (typeof adminNote === 'string') patch.admin_note = adminNote.trim();
 
-  const saved = writeDb(db);
-  broadcastSync('requests');
-  res.json({ requests: saved.participantRequests });
-});
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('participant_requests', `id=eq.${existing.id}`, patch);
+    }
 
-app.patch('/api/admin/contacts/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('requests');
+    res.json({ requests: dash.requests });
+  })
+);
 
-  const msg = db.contactTickets.find((c) => c.id === req.params.id);
-  if (!msg) {
-    res.status(404).json({ error: 'Contact message not found.' });
-    return;
-  }
+app.patch(
+  '/api/admin/contacts/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const { read, status, reply } = req.body ?? {};
-  if (typeof read === 'boolean') msg.read = read;
-  if (status === 'Open' || status === 'Responded' || status === 'Resolved') {
-    msg.status = status;
-  }
-  if (typeof reply === 'string' && reply.trim()) {
-    msg.reply = reply.trim();
-    msg.read = true;
-    if (msg.status === 'Open') msg.status = 'Responded';
-  }
+    const existing = await sbSelectSingle<DbContactMessageRow>(
+      'contact_messages',
+      `ticket_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=*`
+    );
+    if (!existing) {
+      res.status(404).json({ error: 'Contact message not found.' });
+      return;
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('contacts');
-  res.json({ contactMessages: saved.contactTickets });
-});
+    const { read, status, reply } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof read === 'boolean') patch.is_read = read;
+    if (status === 'Open' || status === 'Responded' || status === 'Resolved') {
+      patch.status = status;
+    }
+    if (typeof reply === 'string' && reply.trim()) {
+      patch.reply = reply.trim();
+      patch.is_read = true;
+      if (!patch.status && existing.status === 'Open') patch.status = 'Responded';
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('contact_messages', `id=eq.${existing.id}`, patch);
+    }
+
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('contacts');
+    res.json({ contactMessages: dash.contactMessages });
+  })
+);
 
 // ---------------- ADMIN ANNOUNCEMENTS CRUD ----------------
 
-app.post('/api/admin/announcements', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/announcements',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const { title, message, priority, category } = req.body ?? {};
-  if (!title || !message) {
-    res.status(400).json({ error: 'Title and message are required.' });
-    return;
-  }
+    const { title, message, priority, category } = req.body ?? {};
+    if (!title || !message) {
+      res.status(400).json({ error: 'Title and message are required.' });
+      return;
+    }
 
-  db.announcements.unshift({
-    id: `ANN-${Math.floor(10 + Math.random() * 89)}`,
-    title: String(title).trim().toUpperCase(),
-    message: String(message).trim(),
-    author: db.adminAccount.name,
-    priority: (priority || 'normal') as 'normal',
-    timestamp: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
-    read: false,
-    category: String(category || 'COMMAND').trim().toUpperCase(),
-  });
+    await sbInsert('announcements', {
+      ann_code: `ANN-${crypto.randomInt(10, 999)}`,
+      title: String(title).trim().toUpperCase(),
+      message: String(message).trim(),
+      author: fullNameOf(admin).toUpperCase(),
+      priority: priority === 'critical' || priority === 'update' ? priority : 'normal',
+      category: String(category || 'COMMAND').trim().toUpperCase(),
+      display_timestamp: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
+    });
 
-  const saved = writeDb(db);
-  broadcastSync('announcements');
-  res.status(201).json({ announcements: saved.announcements });
-});
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('announcements');
+    res.status(201).json({ announcements: dash.announcements });
+  })
+);
 
-app.patch('/api/admin/announcements/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.patch(
+  '/api/admin/announcements/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const ann = db.announcements.find((a) => a.id === req.params.id);
-  if (!ann) {
-    res.status(404).json({ error: 'Announcement not found.' });
-    return;
-  }
+    const existing = await sbSelectSingle<DbAnnouncementRow>(
+      'announcements',
+      `ann_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=id`
+    );
+    if (!existing) {
+      res.status(404).json({ error: 'Announcement not found.' });
+      return;
+    }
 
-  const { title, message, priority, category } = req.body ?? {};
-  if (typeof title === 'string' && title.trim()) ann.title = title.trim().toUpperCase();
-  if (typeof message === 'string' && message.trim()) ann.message = message.trim();
-  if (priority === 'critical' || priority === 'normal' || priority === 'update') ann.priority = priority;
-  if (typeof category === 'string' && category.trim()) ann.category = category.trim().toUpperCase();
+    const { title, message, priority, category } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof title === 'string' && title.trim()) patch.title = title.trim().toUpperCase();
+    if (typeof message === 'string' && message.trim()) patch.message = message.trim();
+    if (priority === 'critical' || priority === 'normal' || priority === 'update') patch.priority = priority;
+    if (typeof category === 'string' && category.trim()) patch.category = category.trim().toUpperCase();
 
-  const saved = writeDb(db);
-  broadcastSync('announcements');
-  res.json({ announcements: saved.announcements });
-});
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('announcements', `id=eq.${existing.id}`, patch);
+    }
 
-app.delete('/api/admin/announcements/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('announcements');
+    res.json({ announcements: dash.announcements });
+  })
+);
 
-  const before = db.announcements.length;
-  db.announcements = db.announcements.filter((a) => a.id !== req.params.id);
-  if (db.announcements.length === before) {
-    res.status(404).json({ error: 'Announcement not found.' });
-    return;
-  }
+app.delete(
+  '/api/admin/announcements/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const saved = writeDb(db);
-  broadcastSync('announcements');
-  res.json({ announcements: saved.announcements });
-});
+    const deleted = await sbDelete<DbAnnouncementRow>(
+      'announcements',
+      `ann_code=eq.${encodeURIComponent(paramStr(req.params.id))}`
+    );
+    if (deleted.length === 0) {
+      res.status(404).json({ error: 'Announcement not found.' });
+      return;
+    }
+
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('announcements');
+    res.json({ announcements: dash.announcements });
+  })
+);
 
 // ---------------- ADMIN VOLUNTEER MANAGEMENT ----------------
 
-app.post('/api/admin/volunteers', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
+app.post(
+  '/api/admin/volunteers',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
 
-  const { username, password, name, role, email, phone, responsibilities, shift, zone } = req.body ?? {};
-  if (!username || !password || !name || !role) {
-    res.status(400).json({ error: 'Username, initial password, name, and role are required.' });
-    return;
-  }
-  if (String(password).length < 6) {
-    res.status(400).json({ error: 'Volunteer password must be at least 6 characters.' });
-    return;
-  }
-
-  const uname = String(username).trim().toLowerCase();
-  if (db.volunteers.some((v) => v.username.toLowerCase() === uname)) {
-    res.status(409).json({ error: 'Volunteer username already exists.' });
-    return;
-  }
-
-  const vName = String(name).trim().toUpperCase();
-  const id = `HC27-V-${Math.floor(200 + Math.random() * 799)}`;
-  db.volunteers.push({
-    id,
-    username: uname,
-    passwordHash: hashPasswordArgon2id(String(password)),
-    name: vName,
-    role: String(role).trim().toUpperCase(),
-    email: String(email || `${uname}@hackcrew.in`).trim(),
-    phone: String(phone || '+91 98000 00000').trim(),
-    responsibilities: Array.isArray(responsibilities)
-      ? responsibilities.map((r) => String(r).trim()).filter(Boolean)
-      : String(responsibilities || '')
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean),
-    shift: String(shift || 'SHIFT A (07:30 AM – 07:30 PM IST)').trim(),
-    zone: String(zone || 'MAIN INNOVATION ARENA').trim(),
-    bio: '',
-    avatarUrl: createAvatarSvg(vName, '#B5122A'),
-    hasCustomAvatar: false,
-    active: true,
-    createdAt: new Date().toISOString(),
-  });
-
-  const saved = writeDb(db);
-  broadcastSync('volunteers');
-  res.status(201).json({ volunteers: saved.volunteers.map(sanitizeVolunteer) });
-});
-
-app.patch('/api/admin/volunteers/:id', (req, res) => {
-  const db = requireAdminAuth(req, res, true);
-  if (!db) return;
-
-  const vol = db.volunteers.find((v) => v.id === req.params.id);
-  if (!vol) {
-    res.status(404).json({ error: 'Volunteer not found.' });
-    return;
-  }
-
-  const { name, role, email, phone, responsibilities, shift, zone, active } = req.body ?? {};
-  if (typeof name === 'string' && name.trim()) vol.name = name.trim().toUpperCase();
-  if (typeof role === 'string' && role.trim()) vol.role = role.trim().toUpperCase();
-  if (typeof email === 'string' && email.trim()) vol.email = email.trim();
-  if (typeof phone === 'string' && phone.trim()) vol.phone = phone.trim();
-  if (typeof shift === 'string' && shift.trim()) vol.shift = shift.trim();
-  if (typeof zone === 'string' && zone.trim()) vol.zone = zone.trim();
-  if (typeof active === 'boolean') {
-    vol.active = active;
-    if (!active) {
-      db.sessions = db.sessions.filter((s) => !(s.role === 'volunteer' && s.subjectId === vol.id));
+    const { username, password, name, role, email, phone, responsibilities, shift, zone, userRole } = req.body ?? {};
+    if (String(userRole || '').toLowerCase() === 'admin' || String(role || '').trim().toLowerCase() === 'admin') {
+      res.status(403).json({ error: 'Only one administrator account is permitted in HACKUTSAV 27.' });
+      return;
     }
-  }
-  if (responsibilities !== undefined) {
-    vol.responsibilities = Array.isArray(responsibilities)
-      ? responsibilities.map((r) => String(r).trim()).filter(Boolean)
-      : String(responsibilities)
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean);
-  }
+    if (!username || !password || !name || !role) {
+      res.status(400).json({ error: 'Username, initial password, name, and role are required.' });
+      return;
+    }
+    if (String(password).length < 6) {
+      res.status(400).json({ error: 'Volunteer password must be at least 6 characters.' });
+      return;
+    }
 
-  const saved = writeDb(db);
-  broadcastSync('volunteers');
-  res.json({ volunteers: saved.volunteers.map(sanitizeVolunteer) });
+    const uname = String(username).trim().toLowerCase();
+    const cleanEmail = String(email || `${uname}@hackcrew.in`).trim().toLowerCase();
+    const dup = await sbSelectSingle<DbUserRow>(
+      'users',
+      `or=(username.eq.${encodeURIComponent(uname)},email.eq.${encodeURIComponent(cleanEmail)})&select=user_id`
+    );
+    if (dup) {
+      res.status(409).json({ error: 'Volunteer username or email already exists.' });
+      return;
+    }
+
+    const vName = String(name).trim().toUpperCase();
+    const { firstName, lastName } = splitFullName(vName);
+    const vCode = `HC27-V-${crypto.randomInt(200, 999)}`;
+
+    await sbInsert('users', {
+      role: 'volunteer',
+      first_name: firstName,
+      last_name: lastName,
+      email: cleanEmail,
+      contact_number: String(phone || '+91 98000 00000').trim(),
+      participant_code: vCode,
+      username: uname,
+      password_hash: hashPasswordArgon2id(String(password)),
+      display_role: String(role).trim().toUpperCase(),
+      responsibilities: Array.isArray(responsibilities)
+        ? responsibilities.map((r) => String(r).trim()).filter(Boolean)
+        : String(responsibilities || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+      shift: String(shift || 'SHIFT A (07:30 AM – 07:30 PM IST)').trim(),
+      zone: String(zone || 'MAIN INNOVATION ARENA').trim(),
+      bio: '',
+      active: true,
+    });
+
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('volunteers');
+    res.status(201).json({ volunteers: dash.volunteers });
+  })
+);
+
+app.patch(
+  '/api/admin/volunteers/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const vol = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(paramStr(req.params.id))}&role=eq.volunteer&select=*`
+    );
+    if (!vol) {
+      res.status(404).json({ error: 'Volunteer not found.' });
+      return;
+    }
+
+    const { name, role, email, phone, responsibilities, shift, zone, active, action, userRole } = req.body ?? {};
+    if (String(userRole || '').toLowerCase() === 'admin' || String(role || '').trim().toLowerCase() === 'admin') {
+      res.status(403).json({ error: 'Only one administrator account is permitted. Volunteers cannot be promoted to Admin.' });
+      return;
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (typeof name === 'string' && name.trim()) {
+      const { firstName, lastName } = splitFullName(name.trim().toUpperCase());
+      patch.first_name = firstName;
+      patch.last_name = lastName;
+    }
+    if (typeof role === 'string' && role.trim()) patch.display_role = role.trim().toUpperCase();
+    if (typeof email === 'string' && email.trim()) patch.email = email.trim().toLowerCase();
+    if (typeof phone === 'string' && phone.trim()) patch.contact_number = phone.trim();
+    if (typeof shift === 'string' && shift.trim()) patch.shift = shift.trim();
+    if (typeof zone === 'string' && zone.trim()) patch.zone = zone.trim();
+
+    const targetActive =
+      action === 'promote' ? true : action === 'demote' ? false : typeof active === 'boolean' ? active : undefined;
+
+    if (typeof targetActive === 'boolean') {
+      patch.active = targetActive;
+      if (!targetActive) {
+        if (!patch.display_role) {
+          patch.display_role = 'DEMOTED VOLUNTEER';
+        }
+        await sbDelete('user_sessions', `role=eq.volunteer&user_id=eq.${vol.user_id}`).catch(() => {});
+      } else if (
+        !patch.display_role &&
+        (vol.display_role === 'PENDING VOLUNTEER' || vol.display_role === 'DEMOTED VOLUNTEER')
+      ) {
+        patch.display_role = 'CREW VOLUNTEER';
+      }
+    }
+    if (responsibilities !== undefined) {
+      patch.responsibilities = Array.isArray(responsibilities)
+        ? responsibilities.map((r) => String(r).trim()).filter(Boolean)
+        : String(responsibilities)
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('users', `user_id=eq.${vol.user_id}`, patch);
+    }
+
+    const dash = await buildAdminDashboardPayload();
+    broadcastSync('volunteers');
+    res.json({ volunteers: dash.volunteers });
+  })
+);
+
+// Error handler
+app.use(
+  (
+    err: Error & { type?: string; status?: number; code?: string },
+    _req: Request,
+    res: Response,
+    _next: NextFunction
+  ) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      res.status(413).json({ error: 'Payload exceeds maximum allowed size.' });
+      return;
+    }
+    if (err instanceof SupabaseError) {
+      const status = err.code === '23505' ? 409 : err.status >= 400 && err.status < 500 ? err.status : 500;
+      res.status(status).json({ error: err.message });
+      return;
+    }
+    console.error('[API ERROR]', err);
+    res.status(500).json({ error: 'Internal server error.' });
+  }
+);
+
+app.use('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
 });
 
 // Serve production build when present (supports SPA routes /, /volunteer, /admin, /admin/login)
@@ -1836,6 +3276,13 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`[HACKUTSAV '27 API] Listening on http://localhost:${PORT}`);
-});
+bootstrapSupabaseStore()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`[HACKUTSAV '27 API] Listening on http://localhost:${PORT} (Supabase DB connected)`);
+    });
+  })
+  .catch((err) => {
+    console.error('[HACKUTSAV \'27 API] Failed to initialize Supabase connection:', err);
+    process.exit(1);
+  });

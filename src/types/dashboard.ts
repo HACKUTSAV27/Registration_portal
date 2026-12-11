@@ -1,7 +1,17 @@
 export type RegistrationStatus = 'Confirmed' | 'Pending';
 export type PaymentStatus = 'Verified' | 'Pending' | 'Rejected';
 
-export type UserRole = 'participant' | 'volunteer' | 'admin';
+export type UserRole = 'participant' | 'volunteer' | 'admin' | 'gateway';
+export type PortalLoginRole = 'participant' | 'volunteer';
+
+export interface GatewayAccountInfo {
+  id: string;
+  email: string;
+  name?: string;
+  provider?: 'local' | 'google';
+  role?: UserRole;
+  landingOnly?: boolean;
+}
 
 export type NavSection =
   | 'dashboard'
@@ -12,7 +22,8 @@ export type NavSection =
   | 'schedule'
   | 'food'
   | 'announcements'
-  | 'contact';
+  | 'contact'
+  | 'about';
 
 export type VolunteerNavSection = 'dashboard' | 'profile' | 'schedule';
 

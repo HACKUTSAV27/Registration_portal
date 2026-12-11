@@ -36,9 +36,14 @@ import { AdminTimerControlView } from './AdminTimerControlView';
 export interface AdminPortalProps {
   currentPath: string;
   onNavigateRoute: (path: string) => void;
+  onLogout?: () => void;
 }
 
-export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigateRoute }) => {
+export const AdminPortal: React.FC<AdminPortalProps> = ({
+  currentPath,
+  onNavigateRoute,
+  onLogout,
+}) => {
   const [data, setData] = useState<AdminDashboardPayload | null>(null);
   const [authAdmin, setAuthAdmin] = useState<AdminProfile | null>(null);
   const [mustChangePassword, setMustChangePassword] = useState(false);
@@ -68,9 +73,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
         const dash = await api.getAdminDashboard();
         setData(dash);
         setClockSkewMs(dash.eventTimer.serverTimeMs - Date.now());
-        if (currentPath === '/admin/login') {
-          onNavigateRoute('/admin');
-        }
+      }
+      if (currentPath === '/admin/login') {
+        onNavigateRoute('/admin');
       }
     } catch {
       setAuthAdmin(null);
@@ -82,7 +87,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
 
   useEffect(() => {
     void loadAdminSession();
+  }, []);
 
+  useEffect(() => {
+    if (!authAdmin || mustChangePassword) return;
     const events = new EventSource('/api/events');
     events.addEventListener('timer', (evt) => {
       try {
@@ -106,7 +114,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
     });
 
     return () => events.close();
-  }, []);
+  }, [authAdmin, mustChangePassword]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,8 +129,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
         const dash = await api.getAdminDashboard();
         setData(dash);
         setClockSkewMs(dash.eventTimer.serverTimeMs - Date.now());
-        onNavigateRoute('/admin');
       }
+      onNavigateRoute('/admin');
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -158,7 +166,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
     setAuthAdmin(null);
     setData(null);
     setMustChangePassword(false);
-    onNavigateRoute('/admin/login');
+    if (onLogout) {
+      onLogout();
+    } else {
+      onNavigateRoute('/');
+    }
   };
 
   if (loading) {
@@ -178,7 +190,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
   }
 
   // Dedicated /admin/login Gate
-  if (!authAdmin || currentPath === '/admin/login') {
+  if (!authAdmin) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
         <MetallicCard featured style={{ maxWidth: '440px', width: '100%', padding: '28px 24px' }}>

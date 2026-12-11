@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
@@ -8,23 +8,31 @@ export interface ParticipantAuthViewProps {
   onLogin: (payload: { email: string; password: string }) => Promise<void>;
   onRegister: (payload: RegisterParticipantPayload) => Promise<void>;
   onBackHome: () => void;
+  initialMode?: 'login' | 'register';
+  initialEmail?: string;
+  initialName?: string;
+  backLabel?: string;
 }
 
 export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
   onLogin,
   onRegister,
   onBackHome,
+  initialMode = 'login',
+  initialEmail = '',
+  initialName = '',
+  backLabel = '← BACK TO SIGN IN',
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
   // Login state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(initialEmail);
   const [loginPassword, setLoginPassword] = useState('');
 
   // Registration state
   const [regForm, setRegForm] = useState<RegisterParticipantPayload>({
-    name: '',
-    email: '',
+    name: initialName,
+    email: initialEmail,
     password: '',
     phone: '',
     college: '',
@@ -40,6 +48,21 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (!initialEmail) return;
+    setLoginEmail((prev) => prev || initialEmail);
+    setRegForm((prev) => (prev.email ? prev : { ...prev, email: initialEmail }));
+  }, [initialEmail]);
+
+  useEffect(() => {
+    if (!initialName) return;
+    setRegForm((prev) => (prev.name ? prev : { ...prev, name: initialName }));
+  }, [initialName]);
 
   const handleSubmitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -289,7 +312,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
             onClick={onBackHome}
             style={{ background: 'none', border: 'none', color: '#99969A', cursor: 'pointer', fontSize: '0.64rem', letterSpacing: '0.1em' }}
           >
-            ← BACK TO ACCESS SELECTION
+            {backLabel}
           </button>
         </div>
       </MetallicCard>

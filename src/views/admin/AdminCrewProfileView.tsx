@@ -21,7 +21,9 @@ export interface AdminVolunteersViewProps {
   }) => Promise<void>;
   onUpdateVolunteer: (
     id: string,
-    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>>
+    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>> & {
+      action?: 'promote' | 'demote';
+    }
   ) => Promise<void>;
 }
 
@@ -114,7 +116,11 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
                   <div style={{ fontSize: '0.64rem', color: '#99969A' }}>{v.role}</div>
                 </div>
               </div>
-              <StatusIndicator compact label={v.active ? 'ACTIVE' : 'INACTIVE'} tone={v.active ? 'confirmed' : 'rejected'} />
+              <StatusIndicator
+                compact
+                label={v.active ? 'PROMOTED // ACTIVE' : 'DEMOTED // LANDING ONLY'}
+                tone={v.active ? 'confirmed' : 'rejected'}
+              />
             </div>
 
             <div style={{ fontSize: '0.66rem', color: '#99969A', marginTop: '10px', lineHeight: 1.6 }}>
@@ -138,9 +144,11 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
               <MetallicButton
                 size="sm"
                 variant={v.active ? 'ghost' : 'primary'}
-                onClick={() => void onUpdateVolunteer(v.id, { active: !v.active })}
+                onClick={() =>
+                  void onUpdateVolunteer(v.id, { action: v.active ? 'demote' : 'promote' })
+                }
               >
-                {v.active ? 'DEACTIVATE' : 'ACTIVATE'}
+                {v.active ? 'DEMOTE VOLUNTEER' : 'PROMOTE VOLUNTEER'}
               </MetallicButton>
             </div>
 
@@ -195,7 +203,7 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
 
   return (
     <div className="hu-two-col">
-      <MetallicCard featured title="ADMIN PROFILE" subtitle={`USERNAME: ${admin.username}`} icon={<IconProfile size={17} color="#E11D38" />}>
+      <MetallicCard featured title="ADMIN PROFILE" subtitle={`SINGLE ADMIN ACCOUNT · USERNAME: ${admin.username}`} icon={<IconProfile size={17} color="#E11D38" />}>
         <form
           onSubmit={async (e) => {
             e.preventDefault();

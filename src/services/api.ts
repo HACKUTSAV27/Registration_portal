@@ -5,12 +5,15 @@ import type {
   ContactTicket,
   DashboardPayload,
   FoodItem,
+  GatewayAccountInfo,
   Participant,
   ParticipantRequest,
   PaymentInfo,
+  PortalLoginRole,
   ScheduleItem,
   SharedEventTimer,
   TeamInfo,
+  UserRole,
   VolunteerDashboardPayload,
   VolunteerProfile,
 } from '../types/dashboard';
@@ -61,13 +64,69 @@ export interface RegisterParticipantPayload {
 }
 
 export interface SessionStatus {
+  gateway: boolean;
   participant: boolean;
   volunteer: boolean;
   admin: boolean;
   adminMustChangePassword: boolean;
 }
 
+export interface GatewayConfigResponse {
+  googleClientId: string;
+  googleEnabled: boolean;
+}
+
+export interface GatewayAuthResponse {
+  authenticated: boolean;
+  role?: UserRole;
+  redirectTo?: string;
+  landingOnly?: boolean;
+  account: GatewayAccountInfo | null;
+}
+
 export const api = {
+  // ---------------- PORTAL ENTRY GATEWAY ----------------
+  getGatewayConfig: () => request<GatewayConfigResponse>('/api/gateway/config'),
+
+  getGatewaySession: () => request<GatewayAuthResponse>('/api/gateway/session'),
+
+  gatewaySignup: (payload: {
+    email: string;
+    password: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayLogin: (payload: {
+    email: string;
+    password: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayGoogleAuth: (payload: {
+    credential: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayLogout: () =>
+    request<{ authenticated: boolean }>('/api/gateway/logout', {
+      method: 'POST',
+    }),
+
   // ---------------- SHARED SESSION & TIMER ----------------
   getSession: () => request<SessionStatus>('/api/session'),
 
@@ -363,7 +422,9 @@ export const api = {
 
   updateVolunteer: (
     id: string,
-    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>>
+    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>> & {
+      action?: 'promote' | 'demote';
+    }
   ) =>
     request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${id}`, {
       method: 'PATCH',

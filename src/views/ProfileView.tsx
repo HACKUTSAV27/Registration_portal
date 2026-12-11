@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Participant } from '../types/dashboard';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
 import { IconProfile } from '../components/HudIcons';
@@ -43,6 +43,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setForm({
+      name: participant.name,
+      role: participant.role,
+      email: participant.email,
+      phone: participant.phone,
+      college: participant.college,
+      branch: participant.branch,
+      year: participant.year,
+      github: participant.github,
+      linkedin: participant.linkedin,
+      portfolio: participant.portfolio,
+      tShirtSize: participant.tShirtSize,
+      dietaryPreference: participant.dietaryPreference,
+      bio: participant.bio,
+    });
+  }, [participant]);
 
   const handleSelectFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -171,7 +189,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
-              {participant.skills.map((skill) => (
+              {(Array.isArray(participant.skills) ? participant.skills : []).map((skill) => (
                 <span
                   key={skill}
                   style={{

@@ -89,7 +89,12 @@ export function parseCookies(req: express.Request): Record<string, string> {
     if (idx === -1) continue;
     const key = segment.slice(0, idx).trim();
     const val = segment.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
   }
   return out;
 }
@@ -100,18 +105,20 @@ export function setHttpOnlyCookie(
   value: string,
   maxAgeSeconds = 60 * 60 * 12
 ): void {
+  const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.append(
     'Set-Cookie',
-    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`
+    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${maxAgeSeconds}`
   );
 }
 
 export function clearHttpOnlyCookie(res: express.Response, name: string): void {
-  res.append('Set-Cookie', `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `${name}=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`);
 }
 
 /**
- * In-memory per-IP login rate limiter.
+ * In-memory per-IP login rate limiter with periodic stale-entry pruning.
  */
 export function createLoginRateLimiter(maxAttempts = 5, windowMs = 15 * 60 * 1000) {
   const attempts = new Map<string, number[]>();
@@ -120,11 +127,24 @@ export function createLoginRateLimiter(maxAttempts = 5, windowMs = 15 * 60 * 100
     return req.ip || req.socket.remoteAddress || 'unknown';
   }
 
+  function pruneIfLarge(now: number): void {
+    if (attempts.size <= 1000) return;
+    for (const [k, list] of attempts.entries()) {
+      const fresh = list.filter((ts) => now - ts < windowMs);
+      if (fresh.length === 0) attempts.delete(k);
+      else attempts.set(k, fresh);
+    }
+  }
+
   return {
     check(req: express.Request): { allowed: boolean; retryAfterSec: number } {
       const key = getClientKey(req);
       const now = Date.now();
       const recent = (attempts.get(key) ?? []).filter((ts) => now - ts < windowMs);
+      if (recent.length === 0) {
+        attempts.delete(key);
+        return { allowed: true, retryAfterSec: 0 };
+      }
       attempts.set(key, recent);
       if (recent.length >= maxAttempts) {
         const oldest = recent[0];
@@ -136,6 +156,7 @@ export function createLoginRateLimiter(maxAttempts = 5, windowMs = 15 * 60 * 100
     recordFailure(req: express.Request): void {
       const key = getClientKey(req);
       const now = Date.now();
+      pruneIfLarge(now);
       const recent = (attempts.get(key) ?? []).filter((ts) => now - ts < windowMs);
       recent.push(now);
       attempts.set(key, recent);

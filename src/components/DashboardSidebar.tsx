@@ -9,6 +9,7 @@ import {
   IconLogout,
   IconPayment,
   IconProfile,
+  IconShield,
   IconTeam,
   IconTicket,
 } from './HudIcons';
@@ -41,6 +42,7 @@ const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
   { id: 'food', label: 'Food Schedule', icon: (c) => <IconFood color={c} /> },
   { id: 'announcements', label: 'Announcements', icon: (c) => <IconAnnouncements color={c} /> },
   { id: 'contact', label: 'Contact Organizers', icon: (c) => <IconContact color={c} /> },
+  { id: 'about', label: 'About', icon: (c) => <IconShield color={c} /> },
 ];
 
 export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({

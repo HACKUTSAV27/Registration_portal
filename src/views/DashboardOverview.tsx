@@ -122,6 +122,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 style={{
                   display: 'flex',
                   flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                   gap: '10px',
                   marginTop: '8px',
                   fontSize: '0.66rem',
@@ -129,9 +131,29 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   letterSpacing: '0.1em',
                 }}
               >
-                <span>ID: <strong style={{ color: '#D8D2C5' }} className="hu-tabular">{participant.id}</strong></span>
-                <span>//</span>
-                <span>TEAM: <strong style={{ color: '#D8D2C5' }}>{team.name}</strong></span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  <span>ID: <strong style={{ color: '#D8D2C5' }} className="hu-tabular">{participant.id}</strong></span>
+                  <span>//</span>
+                  <span>TEAM: <strong style={{ color: '#D8D2C5' }}>{team.name}</strong></span>
+                </div>
+                <a
+                  href="/about"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('about');
+                  }}
+                  style={{
+                    color: '#E11D38',
+                    fontSize: '0.64rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.14em',
+                    textDecoration: 'none',
+                    borderBottom: '1px solid rgba(225, 29, 56, 0.55)',
+                    paddingBottom: '2px',
+                  }}
+                >
+                  ABOUT HACKUTSAV →
+                </a>
               </div>
             </div>
           </MetallicCard>

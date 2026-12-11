@@ -26,9 +26,16 @@ const VOLUNTEER_NAV_ITEMS: SidebarNavItem[] = [
 export interface VolunteerPortalProps {
   currentPath: string;
   onNavigateRole: (path: string) => void;
+  onLogout?: () => void;
+  onDemoted?: () => void;
 }
 
-export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({ currentPath, onNavigateRole }) => {
+export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
+  currentPath,
+  onNavigateRole,
+  onLogout,
+  onDemoted,
+}) => {
   const [data, setData] = useState<VolunteerDashboardPayload | null>(null);
   const [activeNav, setActiveNav] = useState<VolunteerNavSection>('dashboard');
   const [loading, setLoading] = useState(true);
@@ -66,8 +73,13 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({ currentPath, o
       if (currentPath === '/volunteer/login' || currentPath === '/crew/login') {
         onNavigateRole('/volunteer');
       }
-    } catch {
+    } catch (err) {
+      const status = (err as Error & { status?: number }).status;
       setData(null);
+      if (status === 403 && onDemoted) {
+        onDemoted();
+        return;
+      }
       if (currentPath === '/volunteer' || currentPath === '/crew') {
         onNavigateRole('/volunteer/login');
       }
@@ -78,7 +90,11 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({ currentPath, o
 
   useEffect(() => {
     void loadVolunteer();
+  }, []);
 
+  const isVolunteerAuthed = Boolean(data?.authenticated);
+  useEffect(() => {
+    if (!isVolunteerAuthed) return;
     const events = new EventSource('/api/events');
     events.addEventListener('timer', (evt) => {
       try {
@@ -93,11 +109,17 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({ currentPath, o
       api
         .getVolunteerDashboard()
         .then((payload) => syncPayload(payload))
-        .catch(() => setData(null));
+        .catch((err) => {
+          setData(null);
+          const status = (err as Error & { status?: number }).status;
+          if (status === 403 && onDemoted) {
+            onDemoted();
+          }
+        });
     });
 
     return () => events.close();
-  }, []);
+  }, [isVolunteerAuthed]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,7 +141,11 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({ currentPath, o
   const handleLogout = async () => {
     await api.volunteerLogout();
     setData(null);
-    onNavigateRole('/volunteer/login');
+    if (onLogout) {
+      onLogout();
+    } else {
+      onNavigateRole('/');
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
