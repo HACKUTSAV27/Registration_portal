@@ -12,6 +12,7 @@ import { ContactView } from './views/ContactView';
 import { DashboardOverview } from './views/DashboardOverview';
 import { EntryPortalPage } from './views/EntryPortalPage';
 import { FoodScheduleView } from './views/FoodScheduleView';
+import { GatewayAuthView } from './views/GatewayAuthView';
 import { ParticipantAuthView } from './views/ParticipantAuthView';
 import { PaymentView } from './views/PaymentView';
 import { ProfileView } from './views/ProfileView';
@@ -27,6 +28,8 @@ export const App: React.FC = () => {
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [gatewayChecked, setGatewayChecked] = useState(false);
+  const [gatewayAuthenticated, setGatewayAuthenticated] = useState(false);
 
   const navigateRoute = (nextPath: string) => {
     if (window.location.pathname !== nextPath) {
@@ -39,6 +42,26 @@ export const App: React.FC = () => {
     const onPopState = () => setRoutePath(window.location.pathname || '/');
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getGatewaySession()
+      .then((res) => {
+        if (!active) return;
+        setGatewayAuthenticated(Boolean(res.authenticated));
+      })
+      .catch(() => {
+        if (!active) return;
+        setGatewayAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setGatewayChecked(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isVolunteerRoute = routePath.startsWith('/volunteer') || routePath.startsWith('/crew');
@@ -153,6 +176,58 @@ export const App: React.FC = () => {
       <>
         <GlobalBackground />
         <AdminPortal currentPath={routePath} onNavigateRoute={navigateRoute} />
+      </>
+    );
+  }
+
+  if (!gatewayChecked) {
+    return (
+      <>
+        <GlobalBackground />
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            minHeight: '100vh',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '24px',
+          }}
+        >
+          <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
+              <HackUtsavLogo size={48} />
+              <div className="hu-metallic-text" style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.18em' }}>
+                INITIALIZING PORTAL GATEWAY
+              </div>
+              <div style={{ fontSize: '0.68rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                VERIFYING ACCESS SESSION...
+              </div>
+            </div>
+          </MetallicCard>
+        </div>
+      </>
+    );
+  }
+
+  if (!gatewayAuthenticated) {
+    return (
+      <>
+        <GlobalBackground />
+        <GatewayAuthView
+          onLogin={async (payload) => {
+            const res = await api.gatewayLogin(payload);
+            setGatewayAuthenticated(Boolean(res.authenticated));
+          }}
+          onSignup={async (payload) => {
+            const res = await api.gatewaySignup(payload);
+            setGatewayAuthenticated(Boolean(res.authenticated));
+          }}
+          onGoogleAuth={async (payload) => {
+            const res = await api.gatewayGoogleAuth(payload);
+            setGatewayAuthenticated(Boolean(res.authenticated));
+          }}
+        />
       </>
     );
   }

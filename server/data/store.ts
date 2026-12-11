@@ -41,9 +41,20 @@ export interface StoredVolunteerAccount extends VolunteerProfile {
 
 export interface StoredSession {
   tokenHash: string;
-  role: 'admin' | 'volunteer' | 'participant';
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway';
   subjectId: string;
   expiresAt: number;
+}
+
+export interface StoredGatewayAccount {
+  id: string;
+  email: string;
+  name?: string;
+  provider?: 'local' | 'google';
+  googleSub?: string;
+  passwordHash?: string;
+  acceptedTermsAt: string;
+  createdAt: string;
 }
 
 export interface StoredParticipantAccount {
@@ -61,6 +72,7 @@ export interface StoreSchema extends DashboardPayload {
   adminAccount: StoredAdminAccount;
   volunteers: StoredVolunteerAccount[];
   participantAccounts: StoredParticipantAccount[];
+  gatewayAccounts: StoredGatewayAccount[];
   sessions: StoredSession[];
   eventTimer: SharedEventTimer;
   teamsRegistry: AdminTeamRecord[];
@@ -132,6 +144,7 @@ const DEFAULT_DB: StoreSchema = {
     lastLoginAt: null,
   },
   participantAccounts: [],
+  gatewayAccounts: [],
   sessions: [],
   eventTimer: {
     durationSeconds: 45 * 3600,
@@ -807,6 +820,7 @@ export function resolveAvatarForAccount(
 export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
   if (!store.avatars) store.avatars = {};
   if (!store.sessions) store.sessions = [];
+  if (!store.gatewayAccounts) store.gatewayAccounts = [];
   if (!store.participantAccounts || store.participantAccounts.length === 0) {
     store.participantAccounts = [
       {
@@ -1213,6 +1227,7 @@ export function readDb(): StoreSchema {
       adminAccount: parsed.adminAccount ?? defaults.adminAccount,
       volunteers: parsed.volunteers ?? defaults.volunteers,
       participantAccounts: parsed.participantAccounts ?? defaults.participantAccounts,
+      gatewayAccounts: parsed.gatewayAccounts ?? defaults.gatewayAccounts,
       eventTimer: parsed.eventTimer ?? defaults.eventTimer,
       teamsRegistry: parsed.teamsRegistry ?? defaults.teamsRegistry,
       paymentsRegistry: parsed.paymentsRegistry ?? defaults.paymentsRegistry,

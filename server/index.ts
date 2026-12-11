@@ -36,6 +36,7 @@ const ADMIN_KEY = process.env.HACKUTSAV_ADMIN_KEY || 'HU27-ADMIN-KEY';
 const ADMIN_COOKIE = 'hu_admin_sid';
 const VOLUNTEER_COOKIE = 'hu_volunteer_sid';
 const PARTICIPANT_COOKIE = 'hu_participant_sid';
+const GATEWAY_COOKIE = 'hu_gateway_sid';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 app.use(cors());
@@ -44,6 +45,7 @@ app.use(express.json({ limit: '1mb' }));
 const adminLoginLimiter = createLoginRateLimiter(5, 15 * 60 * 1000);
 const volunteerLoginLimiter = createLoginRateLimiter(8, 15 * 60 * 1000);
 const participantLoginLimiter = createLoginRateLimiter(10, 15 * 60 * 1000);
+const gatewayLoginLimiter = createLoginRateLimiter(10, 15 * 60 * 1000);
 
 // SSE subscribers for real-time timer & data propagation
 const sseClients = new Set<Response>();
@@ -116,16 +118,17 @@ function removeAvatarFile(filename: string | undefined): void {
   }
 }
 
-function cookieNameForRole(role: 'admin' | 'volunteer' | 'participant'): string {
+function cookieNameForRole(role: 'admin' | 'volunteer' | 'participant' | 'gateway'): string {
   if (role === 'admin') return ADMIN_COOKIE;
   if (role === 'volunteer') return VOLUNTEER_COOKIE;
+  if (role === 'gateway') return GATEWAY_COOKIE;
   return PARTICIPANT_COOKIE;
 }
 
 function getSessionFromCookie(
   db: StoreSchema,
   req: express.Request,
-  role: 'admin' | 'volunteer' | 'participant'
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway'
 ): string | null {
   const cookies = parseCookies(req);
   const cookieName = cookieNameForRole(role);
@@ -140,7 +143,7 @@ function getSessionFromCookie(
 function createRoleSession(
   db: StoreSchema,
   res: express.Response,
-  role: 'admin' | 'volunteer' | 'participant',
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway',
   subjectId: string
 ): void {
   const now = Date.now();
@@ -159,7 +162,7 @@ function clearRoleSession(
   db: StoreSchema,
   req: express.Request,
   res: express.Response,
-  role: 'admin' | 'volunteer' | 'participant'
+  role: 'admin' | 'volunteer' | 'participant' | 'gateway'
 ): void {
   const cookies = parseCookies(req);
   const cookieName = cookieNameForRole(role);
@@ -273,17 +276,349 @@ app.get('/api/timer', (_req, res) => {
 
 app.get('/api/session', (req, res) => {
   const db = readDb();
+  const gatewayId = getSessionFromCookie(db, req, 'gateway');
   const participantId = getSessionFromCookie(db, req, 'participant');
   const volunteerId = getSessionFromCookie(db, req, 'volunteer');
   const adminId = getSessionFromCookie(db, req, 'admin');
   const activeVolunteer = volunteerId ? db.volunteers.find((v) => v.id === volunteerId && v.active) : null;
 
   res.json({
+    gateway: Boolean(gatewayId && db.gatewayAccounts.some((a) => a.id === gatewayId)),
     participant: Boolean(participantId && db.participantAccounts.some((a) => a.id === participantId)),
     volunteer: Boolean(activeVolunteer),
     admin: Boolean(adminId),
     adminMustChangePassword: Boolean(adminId && db.adminAccount.mustChangePassword),
   });
+});
+
+// ============================================================================
+// PORTAL ENTRY GATEWAY AUTHENTICATION (ISOLATED FROM ROLE PORTALS)
+// ============================================================================
+
+function resolveGoogleClientId(): string {
+  const fromEnv = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  if (fromEnv) return fromEnv;
+
+  const envPath = path.resolve(process.cwd(), '.env');
+  if (fs.existsSync(envPath)) {
+    try {
+      const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const match = trimmed.match(/^(?:GOOGLE_CLIENT_ID|VITE_GOOGLE_CLIENT_ID)\s*=\s*(.+)$/);
+        if (match) {
+          return match[1].trim().replace(/^['"]|['"]$/g, '');
+        }
+      }
+    } catch {
+      // ignore .env read error
+    }
+  }
+  return '';
+}
+
+interface GoogleJwk extends crypto.JsonWebKey {
+  kid?: string;
+  alg?: string;
+}
+
+let cachedGoogleJwks: GoogleJwk[] = [];
+let cachedGoogleJwksExpiresAt = 0;
+
+async function fetchGoogleJwks(forceRefresh = false): Promise<GoogleJwk[]> {
+  if (!forceRefresh && cachedGoogleJwks.length > 0 && Date.now() < cachedGoogleJwksExpiresAt) {
+    return cachedGoogleJwks;
+  }
+  const resp = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!resp.ok) {
+    throw new Error(`Unable to fetch Google public keys (${resp.status}).`);
+  }
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  const data = (await resp.json()) as { keys?: GoogleJwk[] };
+  cachedGoogleJwks = Array.isArray(data.keys) ? data.keys : [];
+  cachedGoogleJwksExpiresAt = Date.now() + Math.max(60, ttlSec) * 1000;
+  return cachedGoogleJwks;
+}
+
+async function verifyGoogleIdToken(
+  idToken: string,
+  expectedAudience: string
+): Promise<{ sub: string; email: string; name?: string }> {
+  const segments = idToken.split('.');
+  if (segments.length !== 3) {
+    throw new Error('Invalid Google ID token format.');
+  }
+  const [headerB64, payloadB64, signatureB64] = segments;
+  const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf-8')) as {
+    alg?: string;
+    kid?: string;
+  };
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported Google ID token algorithm.');
+  }
+
+  let keys = await fetchGoogleJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await fetchGoogleJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) {
+    throw new Error('Matching Google signing key not found.');
+  }
+
+  const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const signatureValid = crypto.verify(
+    'RSA-SHA256',
+    Buffer.from(`${headerB64}.${payloadB64}`),
+    publicKey,
+    Buffer.from(signatureB64, 'base64url')
+  );
+  if (!signatureValid) {
+    throw new Error('Invalid Google ID token signature.');
+  }
+
+  const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8')) as {
+    iss?: string;
+    aud?: string;
+    exp?: number;
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  };
+
+  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') {
+    throw new Error('Invalid Google token issuer.');
+  }
+  if (payload.aud !== expectedAudience) {
+    throw new Error('Google token audience mismatch.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) {
+    throw new Error('Google sign-in token has expired. Please try again.');
+  }
+  if (payload.email_verified !== true || typeof payload.email !== 'string' || !payload.sub) {
+    throw new Error('Google account email must be verified.');
+  }
+
+  return {
+    sub: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    name: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : undefined,
+  };
+}
+
+app.get('/api/gateway/config', (_req, res) => {
+  const googleClientId = resolveGoogleClientId();
+  res.json({
+    googleClientId,
+    googleEnabled: Boolean(googleClientId),
+  });
+});
+
+app.get('/api/gateway/session', (req, res) => {
+  const db = readDb();
+  const gatewayId = getSessionFromCookie(db, req, 'gateway');
+  if (!gatewayId) {
+    res.json({ authenticated: false, account: null });
+    return;
+  }
+  const account = db.gatewayAccounts.find((a) => a.id === gatewayId);
+  if (!account) {
+    res.json({ authenticated: false, account: null });
+    return;
+  }
+  res.json({
+    authenticated: true,
+    account: {
+      id: account.id,
+      email: account.email,
+      name: account.name,
+      provider: account.provider ?? 'local',
+    },
+  });
+});
+
+app.post('/api/gateway/signup', (req, res) => {
+  const rateCheck = gatewayLoginLimiter.check(req);
+  if (!rateCheck.allowed) {
+    res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
+    return;
+  }
+
+  const db = readDb();
+  const { email, password, acceptedTerms } = req.body ?? {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    res.status(400).json({ error: 'Please enter a valid email address.' });
+    return;
+  }
+  if (cleanPass.length < 6) {
+    res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    return;
+  }
+  if (acceptedTerms !== true) {
+    res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+    return;
+  }
+  if (db.gatewayAccounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+    res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const gatewayId = `GW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const newAccount = {
+    id: gatewayId,
+    email: cleanEmail,
+    provider: 'local' as const,
+    passwordHash: hashPasswordArgon2id(cleanPass),
+    acceptedTermsAt: nowIso,
+    createdAt: nowIso,
+  };
+
+  db.gatewayAccounts.push(newAccount);
+  gatewayLoginLimiter.reset(req);
+  createRoleSession(db, res, 'gateway', gatewayId);
+  writeDb(db);
+
+  res.status(201).json({
+    authenticated: true,
+    account: { id: newAccount.id, email: newAccount.email, provider: newAccount.provider },
+  });
+});
+
+app.post('/api/gateway/login', (req, res) => {
+  const rateCheck = gatewayLoginLimiter.check(req);
+  if (!rateCheck.allowed) {
+    res.status(429).json({ error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.` });
+    return;
+  }
+
+  const db = readDb();
+  const { email, password, acceptedTerms } = req.body ?? {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
+
+  if (!cleanEmail || !cleanPass) {
+    res.status(400).json({ error: 'Email address and password are required.' });
+    return;
+  }
+  if (acceptedTerms !== true) {
+    res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+    return;
+  }
+
+  const account = db.gatewayAccounts.find((a) => a.email.toLowerCase() === cleanEmail);
+  if (account && account.provider === 'google' && !account.passwordHash) {
+    res.status(401).json({ error: 'This account uses Sign in with Google. Please continue with Google.' });
+    return;
+  }
+  if (!account || !account.passwordHash || !verifyPasswordArgon2id(cleanPass, account.passwordHash)) {
+    gatewayLoginLimiter.recordFailure(req);
+    res.status(401).json({ error: 'Invalid email address or password.' });
+    return;
+  }
+
+  gatewayLoginLimiter.reset(req);
+  account.acceptedTermsAt = new Date().toISOString();
+  createRoleSession(db, res, 'gateway', account.id);
+  writeDb(db);
+
+  res.json({
+    authenticated: true,
+    account: {
+      id: account.id,
+      email: account.email,
+      name: account.name,
+      provider: account.provider ?? 'local',
+    },
+  });
+});
+
+app.post('/api/gateway/google', async (req, res) => {
+  const rateCheck = gatewayLoginLimiter.check(req);
+  if (!rateCheck.allowed) {
+    res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
+    return;
+  }
+
+  const googleClientId = resolveGoogleClientId();
+  if (!googleClientId) {
+    res.status(503).json({
+      error: 'Google Sign-In is not configured on the server. Set GOOGLE_CLIENT_ID to enable it.',
+    });
+    return;
+  }
+
+  const { credential, acceptedTerms } = req.body ?? {};
+  if (acceptedTerms !== true) {
+    res.status(400).json({ error: 'You must agree to the Terms & Conditions to continue.' });
+    return;
+  }
+  if (!credential || typeof credential !== 'string') {
+    res.status(400).json({ error: 'Missing Google sign-in credential.' });
+    return;
+  }
+
+  try {
+    const verified = await verifyGoogleIdToken(credential, googleClientId);
+    const db = readDb();
+    const nowIso = new Date().toISOString();
+
+    let account = db.gatewayAccounts.find(
+      (a) => a.googleSub === verified.sub || a.email.toLowerCase() === verified.email
+    );
+
+    if (!account) {
+      account = {
+        id: `GW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+        email: verified.email,
+        name: verified.name,
+        provider: 'google',
+        googleSub: verified.sub,
+        acceptedTermsAt: nowIso,
+        createdAt: nowIso,
+      };
+      db.gatewayAccounts.push(account);
+    } else {
+      account.googleSub = verified.sub;
+      if (verified.name) account.name = verified.name;
+      if (!account.provider) account.provider = 'google';
+      account.acceptedTermsAt = nowIso;
+    }
+
+    gatewayLoginLimiter.reset(req);
+    createRoleSession(db, res, 'gateway', account.id);
+    writeDb(db);
+
+    res.json({
+      authenticated: true,
+      account: {
+        id: account.id,
+        email: account.email,
+        name: account.name,
+        provider: account.provider ?? 'google',
+      },
+    });
+  } catch (err) {
+    gatewayLoginLimiter.recordFailure(req);
+    res.status(401).json({
+      error: err instanceof Error ? err.message : 'Google authentication verification failed.',
+    });
+  }
+});
+
+app.post('/api/gateway/logout', (req, res) => {
+  const db = readDb();
+  clearRoleSession(db, req, res, 'gateway');
+  writeDb(db);
+  res.json({ authenticated: false });
 });
 
 // ============================================================================
