@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import './ProfileView.css';
 import type { Participant } from '../types/dashboard';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
 import { IconProfile } from '../components/HudIcons';
@@ -86,6 +87,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  const handleProfilePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const stage = e.currentTarget;
+    const bounds = stage.getBoundingClientRect();
+    const px = (e.clientX - bounds.left) / Math.max(1, bounds.width);
+    const py = (e.clientY - bounds.top) / Math.max(1, bounds.height);
+    stage.style.setProperty('--profile-pointer-x', `${px * 100}%`);
+    stage.style.setProperty('--profile-pointer-y', `${py * 100}%`);
+
+    const panel = stage.querySelector<HTMLElement>('.profile-3d-panel');
+    if (panel) {
+      const card = panel.getBoundingClientRect();
+      const cx = (e.clientX - card.left) / Math.max(1, card.width) - 0.5;
+      const cy = (e.clientY - card.top) / Math.max(1, card.height) - 0.5;
+      panel.style.setProperty('--profile-tilt-x', `${cx * 3.2}deg`);
+      panel.style.setProperty('--profile-tilt-y', `${cy * -2.4}deg`);
+      panel.classList.add('profile-pointer-active');
+    }
+  };
+
+  const handleProfilePointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    const stage = e.currentTarget;
+    const panel = stage.querySelector<HTMLElement>('.profile-3d-panel');
+    if (panel) {
+      panel.style.setProperty('--profile-tilt-x', '0deg');
+      panel.style.setProperty('--profile-tilt-y', '0deg');
+      panel.classList.remove('profile-pointer-active');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -101,8 +132,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+    <div
+      className="profile-3d-stage"
+      onPointerMove={handleProfilePointerMove}
+      onPointerLeave={handleProfilePointerLeave}
+      style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
+    >
+      <div className="profile-3d-orbit profile-3d-orbit--one" aria-hidden="true" />
+      <div className="profile-3d-orbit profile-3d-orbit--two" aria-hidden="true" />
       <MetallicCard
+        className="profile-3d-panel"
+        interactive
         featured
         title="MY PROFILE"
         subtitle={`PARTICIPANT ID: ${participant.id}`}
