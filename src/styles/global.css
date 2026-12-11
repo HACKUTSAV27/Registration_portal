@@ -418,3 +418,75 @@ a {
     grid-column: span 12;
   }
 }
+
+@media print {
+  .hu-no-print,
+  .hu-desktop-sidebar,
+  #root > div > header:first-child,
+  #root > canvas {
+    display: none !important;
+  }
+
+  .hu-main-workspace {
+    padding: 0 !important;
+  }
+
+  .hu-print-receipt-root {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .hu-print-receipt-root .hu-card {
+    box-shadow: none !important;
+    background: #0b0709 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* Top-Right Header Rectangular Countdown Box */
+.hu-header-countdown {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5px 12px;
+  background: linear-gradient(155deg, rgba(34, 6, 12, 0.92) 0%, rgba(8, 5, 7, 0.96) 100%);
+  border: 1px solid rgba(225, 29, 56, 0.58);
+  box-shadow: 0 0 18px rgba(181, 18, 42, 0.25), inset 0 1px 0 rgba(216, 210, 197, 0.14);
+  flex-shrink: 0;
+}
+
+.hu-header-countdown__label {
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #e11d38;
+  line-height: 1.1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hu-header-countdown__digits {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .hu-header-countdown {
+    padding: 4px 7px;
+  }
+
+  .hu-header-countdown__label {
+    font-size: 0.4rem;
+    letter-spacing: 0.08em;
+  }
+
+  .hu-header-countdown__digits {
+    font-size: 0.6rem;
+    letter-spacing: 0.04em;
+  }
+}

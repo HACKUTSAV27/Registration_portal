@@ -7,6 +7,8 @@ import {
   AVATARS_DIR,
   computeLiveTimerSnapshot,
   createAvatarSvg,
+  deriveReceiptNumber,
+  formatIstPaymentParts,
   readDb,
   sanitizeAdmin,
   sanitizeVolunteer,
@@ -15,9 +17,14 @@ import {
   toAdminPayload,
   toParticipantPayloadForAccount,
   toPublicPayload,
+  toTeamPaymentStatusPayload,
   toVolunteerPayload,
   writeDb,
 } from './data/store.js';
+import {
+  buildPaymentReceiptPdf,
+  buildReceiptInputFromRecord,
+} from '../src/utils/pdfReceipt.js';
 import {
   clearHttpOnlyCookie,
   createLoginRateLimiter,
@@ -430,6 +437,15 @@ app.post('/api/auth/register', (req, res) => {
     });
   }
 
+  const matchedTeam = db.teamsRegistry.find((t) => t.id === assignedTeamId);
+  const initialRegStatus = matchedTeam?.registrationStatus ?? 'Pending';
+  const initialPayStatus =
+    matchedTeam?.paymentStatus === 'Verified'
+      ? 'Verified'
+      : matchedTeam?.paymentStatus === 'Rejected' || matchedTeam?.paymentStatus === 'Failed'
+      ? 'Rejected'
+      : 'Pending';
+
   const newAccount: StoredParticipantAccount = {
     id: participantId,
     email: cleanEmail,
@@ -464,21 +480,21 @@ app.post('/api/auth/register', (req, res) => {
         event: 'HACKUTSAV_27',
         participantId,
         team: assignedTeamName,
-        status: 'REGISTERED',
+        status: initialRegStatus === 'Confirmed' ? 'CONFIRMED' : 'REGISTERED',
       }),
-      registrationStatus: 'Pending',
+      registrationStatus: initialRegStatus,
       issuedAt: new Date().toISOString(),
       gatePassPin: String(Math.floor(1000 + Math.random() * 8999)),
     },
     payment: {
-      status: 'Pending',
-      registrationStatus: 'Pending',
+      status: initialPayStatus,
+      registrationStatus: initialRegStatus,
       feePerTeam: 800,
       currency: 'INR',
       lastUpdated: new Date().toISOString(),
       transactionRef: 'AWAITING PAYMENT',
       upiId: 'hackutsav27@okaxis',
-      verifiedBy: 'Pending Verification',
+      verifiedBy: initialPayStatus === 'Verified' ? 'Finance Desk // Verified' : 'Pending Verification',
       history: [],
     },
   };
@@ -856,56 +872,187 @@ app.post('/api/team/members', (req, res) => {
   res.status(201).json({ team: toParticipantPayloadForAccount(saved, account.id)!.team });
 });
 
+app.get('/api/payment/status', (req, res) => {
+  const auth = requireParticipantAuth(req, res);
+  if (!auth) return;
+
+  const requestedTeamId = typeof req.query.teamId === 'string' ? req.query.teamId.trim() : '';
+  if (requestedTeamId && requestedTeamId !== auth.account.teamId) {
+    res.status(403).json({ error: 'Forbidden: cannot view another team\'s payment information.' });
+    return;
+  }
+
+  const payload = toTeamPaymentStatusPayload(auth.db, auth.account.id);
+  if (!payload) {
+    res.status(404).json({ error: 'Team payment record not found.' });
+    return;
+  }
+  res.json(payload);
+});
+
+app.get('/api/payment/receipt/pdf', (req, res) => {
+  const auth = requireParticipantAuth(req, res);
+  if (!auth) return;
+
+  const requestedTeamId = typeof req.query.teamId === 'string' ? req.query.teamId.trim() : '';
+  if (requestedTeamId && requestedTeamId !== auth.account.teamId) {
+    res.status(403).json({ error: 'Forbidden: cannot download another team\'s E-Receipt.' });
+    return;
+  }
+
+  const statusPayload = toTeamPaymentStatusPayload(auth.db, auth.account.id);
+  const dashboardPayload = toParticipantPayloadForAccount(auth.db, auth.account.id);
+  if (!statusPayload || !dashboardPayload) {
+    res.status(404).json({ error: 'Team payment record not found.' });
+    return;
+  }
+
+  if (!statusPayload.canDownloadReceipt || !statusPayload.verifiedRecord) {
+    res.status(403).json({
+      error: 'E-Receipt download is only available after registration is completed and payment is verified.',
+      condition: statusPayload.condition,
+      statusLabel: statusPayload.statusLabel,
+    });
+    return;
+  }
+
+  const receiptInput = buildReceiptInputFromRecord({
+    record: statusPayload.verifiedRecord,
+    payment: statusPayload.payment,
+    team: dashboardPayload.team,
+    eventConfig: dashboardPayload.eventConfig,
+  });
+  const pdfBytes = buildPaymentReceiptPdf(receiptInput);
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="HACKUTSAV27-E-Receipt-${receiptInput.receiptNumber}.pdf"`
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(Buffer.from(pdfBytes));
+});
+
 app.post('/api/payment/submit', (req, res) => {
   const auth = requireParticipantAuth(req, res);
   if (!auth) return;
   const { db, account } = auth;
 
-  const { transactionRef, method, note } = req.body ?? {};
+  const { transactionRef, method, note, upiId } = req.body ?? {};
   if (!transactionRef || String(transactionRef).trim().length < 6) {
-    res.status(400).json({ error: 'Please enter a valid transaction reference ID (min 6 chars).' });
+    res.status(400).json({ error: 'Please enter a valid UTR / transaction reference ID (min 6 chars).' });
     return;
   }
 
   const teamRec = db.teamsRegistry.find((t) => t.id === account.teamId);
-  const ref = String(transactionRef).trim().toUpperCase();
-  const payId = `PAY-${Math.floor(200 + Math.random() * 799)}`;
-  const dateStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
-  const methodStr = String(method || 'UPI Instant Transfer');
-  const noteStr = String(note || 'Submitted for verification by participant.');
+  if (!teamRec) {
+    res.status(404).json({ error: 'Registered team record not found.' });
+    return;
+  }
 
-  account.payment.transactionRef = ref;
-  account.payment.status = 'Pending';
-  account.payment.lastUpdated = new Date().toISOString();
-  account.payment.history.unshift({
+  // Prevent duplicate payment records if already verified or already pending verification
+  const existingTeamPayments = db.paymentsRegistry.filter((p) => p.teamId === account.teamId);
+  if (
+    teamRec.paymentStatus === 'Verified' ||
+    existingTeamPayments.some((p) => p.status === 'Verified')
+  ) {
+    res.status(409).json({
+      error: 'Team payment is already verified. Duplicate payment submissions are not permitted.',
+    });
+    return;
+  }
+
+  if (existingTeamPayments.some((p) => p.status === 'Pending')) {
+    res.status(409).json({
+      error: 'A payment verification request is already pending for your team. Avoid duplicate submissions.',
+    });
+    return;
+  }
+
+  const ref = String(transactionRef).trim().toUpperCase();
+  if (db.paymentsRegistry.some((p) => p.transactionRef.trim().toUpperCase() === ref)) {
+    res.status(409).json({
+      error: 'This UTR / Transaction Reference has already been recorded. Duplicate UTR numbers are rejected.',
+    });
+    return;
+  }
+
+  let numericSuffix = Math.floor(200 + Math.random() * 799);
+  while (db.paymentsRegistry.some((p) => p.id === `PAY-${numericSuffix}`)) {
+    numericSuffix = Math.floor(200 + Math.random() * 799);
+  }
+  const payId = `PAY-${numericSuffix}`;
+  const receiptNumber = deriveReceiptNumber(payId);
+  const { paymentDate, paymentTime, paidAtISO, dateLabel } = formatIstPaymentParts(new Date());
+  const methodStr = String(method || 'UPI Instant Transfer');
+  const noteStr = String(note || 'Submitted for Finance Desk verification.');
+  const cleanUpi =
+    typeof upiId === 'string' && upiId.trim()
+      ? upiId.trim()
+      : account.payment.upiId || 'hackutsav27@okaxis';
+  const memberCount = teamRec.members.length || 1;
+
+  const newRecord = {
     id: payId,
-    date: dateStr,
+    receiptNumber,
+    teamId: account.teamId,
+    teamName: teamRec.name,
+    memberCount,
+    upiId: cleanUpi,
+    utrNumber: ref,
+    paymentDate,
+    paymentTime,
+    paidAtISO,
+    date: dateLabel,
     amount: account.payment.feePerTeam,
     currency: account.payment.currency,
     method: methodStr,
     transactionRef: ref,
-    status: 'Pending',
+    status: 'Pending' as const,
     note: noteStr,
-  });
+    verifiedBy: 'Pending Verification',
+  };
 
-  if (account.id === db.participant.id) {
-    db.payment = structuredClone(account.payment);
+  for (const acc of db.participantAccounts) {
+    if (acc.teamId === account.teamId) {
+      acc.payment.transactionRef = ref;
+      acc.payment.status = 'Pending';
+      acc.payment.lastUpdated = paidAtISO;
+      acc.payment.verifiedBy = 'Pending Verification';
+      acc.payment.history.unshift(structuredClone(newRecord));
+    }
   }
-  if (teamRec) teamRec.paymentStatus = 'Pending';
+
+  if (account.teamId === db.team.id) {
+    db.payment.transactionRef = ref;
+    db.payment.status = 'Pending';
+    db.payment.lastUpdated = paidAtISO;
+    db.payment.verifiedBy = 'Pending Verification';
+    db.payment.history.unshift(structuredClone(newRecord));
+  }
+  teamRec.paymentStatus = 'Pending';
 
   db.paymentsRegistry.unshift({
     id: payId,
+    receiptNumber,
     participantId: account.id,
     participantName: account.participant.name,
     teamId: account.teamId,
-    teamName: teamRec?.name ?? 'TEAM',
+    teamName: teamRec.name,
+    memberCount,
+    upiId: cleanUpi,
+    utrNumber: ref,
+    paymentDate,
+    paymentTime,
+    paidAtISO,
     amount: account.payment.feePerTeam,
     currency: account.payment.currency,
-    date: dateStr,
+    date: dateLabel,
     method: methodStr,
     transactionRef: ref,
     status: 'Pending',
     note: noteStr,
+    verifiedBy: 'Pending Verification',
   });
 
   const saved = writeDb(db);
@@ -1442,6 +1589,12 @@ app.patch('/api/admin/teams/:id', (req, res) => {
       db.payment.registrationStatus = registrationStatus;
       db.ticket.registrationStatus = registrationStatus;
     }
+    for (const acc of db.participantAccounts) {
+      if (acc.teamId === team.id) {
+        acc.payment.registrationStatus = registrationStatus;
+        acc.ticket.registrationStatus = registrationStatus;
+      }
+    }
   }
   if (typeof tableNumber === 'string' && tableNumber.trim()) {
     team.tableNumber = tableNumber.trim().toUpperCase();
@@ -1525,17 +1678,40 @@ app.patch('/api/admin/payments/:id', (req, res) => {
     team.paymentStatus = status;
   }
 
-  // Sync primary participant payment history if matching
+  // Sync primary participant & registered account payment history if matching
+  const verifierLabel = `Admin (${db.adminAccount.username})`;
+  payment.verifiedBy = verifierLabel;
+  payment.receiptNumber = deriveReceiptNumber(payment.id, payment.receiptNumber);
+  const normalizedParticipantStatus =
+    status === 'Verified' || status === 'Pending' || status === 'Rejected' ? status : null;
+
   if (payment.teamId === db.team.id) {
-    if (status === 'Verified' || status === 'Pending' || status === 'Rejected') {
-      db.payment.status = status;
+    if (normalizedParticipantStatus) {
+      db.payment.status = normalizedParticipantStatus;
       db.payment.lastUpdated = new Date().toISOString();
-      db.payment.verifiedBy = `Admin (${db.adminAccount.username})`;
+      db.payment.verifiedBy = verifierLabel;
     }
     const histMatch = db.payment.history.find((h) => h.id === payment.id);
-    if (histMatch && (status === 'Verified' || status === 'Pending' || status === 'Rejected')) {
-      histMatch.status = status;
+    if (histMatch && normalizedParticipantStatus) {
+      histMatch.status = normalizedParticipantStatus;
       histMatch.note = payment.note;
+      histMatch.verifiedBy = verifierLabel;
+    }
+  }
+
+  for (const acc of db.participantAccounts) {
+    if (acc.teamId === payment.teamId || acc.id === payment.participantId) {
+      if (normalizedParticipantStatus) {
+        acc.payment.status = normalizedParticipantStatus;
+        acc.payment.lastUpdated = new Date().toISOString();
+        acc.payment.verifiedBy = verifierLabel;
+      }
+      const accHist = acc.payment.history.find((h) => h.id === payment.id);
+      if (accHist && normalizedParticipantStatus) {
+        accHist.status = normalizedParticipantStatus;
+        accHist.note = payment.note;
+        accHist.verifiedBy = verifierLabel;
+      }
     }
   }
 

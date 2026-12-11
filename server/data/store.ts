@@ -12,6 +12,10 @@ import type {
   ParticipantRequest,
   PaymentAuditEntry,
   PaymentInfo,
+  PaymentRecord,
+  PaymentStatus,
+  PaymentStatusPayload,
+  RegistrationPaymentCondition,
   SharedEventTimer,
   TeamInfo,
   TicketInfo,
@@ -90,6 +94,114 @@ export function computeLiveTimerSnapshot(timer: SharedEventTimer, nowMs = Date.n
     remainingSeconds: remaining,
     status: remaining === 0 ? 'completed' : 'running',
     serverTimeMs: nowMs,
+  };
+}
+
+export function formatIstPaymentParts(dateObj: Date = new Date()): {
+  paymentDate: string;
+  paymentTime: string;
+  paidAtISO: string;
+  dateLabel: string;
+} {
+  const paymentDate = dateObj.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+  const paymentTime = `${dateObj.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  })} IST`;
+  const isoParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(dateObj);
+  const time24 = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(dateObj);
+  return {
+    paymentDate,
+    paymentTime,
+    paidAtISO: dateObj.toISOString(),
+    dateLabel: `${isoParts} ${time24} IST`,
+  };
+}
+
+export function deriveReceiptNumber(paymentId: string, existing?: string): string {
+  if (existing && existing.trim()) return existing.trim();
+  const suffix = paymentId.replace(/[^A-Z0-9]/gi, '').replace(/^PAY/i, '') || '000';
+  return `RCPT-HU27-${suffix}`;
+}
+
+function parseLegacyPaymentDateTime(
+  rawDate: string,
+  paidAtISO?: string
+): { paymentDate: string; paymentTime: string } {
+  if (paidAtISO) {
+    const d = new Date(paidAtISO);
+    if (!Number.isNaN(d.getTime())) {
+      const parts = formatIstPaymentParts(d);
+      return { paymentDate: parts.paymentDate, paymentTime: parts.paymentTime };
+    }
+  }
+  const isoMatch = rawDate.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/);
+  if (isoMatch) {
+    const parsed = new Date(`${isoMatch[1]}T${isoMatch[2]}:00+05:30`);
+    if (!Number.isNaN(parsed.getTime())) {
+      const parts = formatIstPaymentParts(parsed);
+      return { paymentDate: parts.paymentDate, paymentTime: parts.paymentTime };
+    }
+  }
+  const commaParts = rawDate.split(',').map((s) => s.trim());
+  if (commaParts.length >= 2) {
+    return {
+      paymentDate: commaParts[0],
+      paymentTime: commaParts.slice(1).join(' '),
+    };
+  }
+  return {
+    paymentDate: rawDate || '—',
+    paymentTime: '—',
+  };
+}
+
+export function resolveRegistrationPaymentState(
+  registrationStatus: string,
+  paymentStatus: string
+): {
+  condition: RegistrationPaymentCondition;
+  statusLabel:
+    | 'Registration Pending'
+    | 'Payment Pending'
+    | 'Registration Completed – Payment Successful';
+  canDownloadReceipt: boolean;
+} {
+  if (registrationStatus !== 'Confirmed') {
+    return {
+      condition: 'REGISTRATION_PENDING',
+      statusLabel: 'Registration Pending',
+      canDownloadReceipt: false,
+    };
+  }
+  if (paymentStatus !== 'Verified') {
+    return {
+      condition: 'PAYMENT_PENDING',
+      statusLabel: 'Payment Pending',
+      canDownloadReceipt: false,
+    };
+  }
+  return {
+    condition: 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL',
+    statusLabel: 'Registration Completed – Payment Successful',
+    canDownloadReceipt: true,
   };
 }
 
@@ -297,10 +409,17 @@ const DEFAULT_DB: StoreSchema = {
   paymentsRegistry: [
     {
       id: 'PAY-101',
+      receiptNumber: 'RCPT-HU27-101',
       participantId: 'HU27-P-0419',
       participantName: 'AARAV SHARMA',
       teamId: 'TEAM-784',
       teamName: 'CRIMSON VORTEX',
+      memberCount: 4,
+      upiId: 'hackutsav27@okaxis',
+      utrNumber: 'UTR-409827165432',
+      paymentDate: '12 Jan 2027',
+      paymentTime: '02:15 PM IST',
+      paidAtISO: '2027-01-12T14:15:00+05:30',
       amount: 800,
       currency: 'INR',
       date: '2027-01-12 14:15 IST',
@@ -308,13 +427,21 @@ const DEFAULT_DB: StoreSchema = {
       transactionRef: 'UTR-409827165432',
       status: 'Verified',
       note: 'Team registration fee (4 members) verified & locked.',
+      verifiedBy: 'Finance Desk // Automated Recon #12',
     },
     {
       id: 'PAY-102',
+      receiptNumber: 'RCPT-HU27-102',
       participantId: 'HU27-P-0510',
       participantName: 'Kabir Mehta',
       teamId: 'TEAM-812',
       teamName: 'OBSIDIAN PULSE',
+      memberCount: 2,
+      upiId: 'hackutsav27@okaxis',
+      utrNumber: 'UTR-519082341122',
+      paymentDate: '14 Jan 2027',
+      paymentTime: '09:40 AM IST',
+      paidAtISO: '2027-01-14T09:40:00+05:30',
       amount: 800,
       currency: 'INR',
       date: '2027-01-14 09:40 IST',
@@ -322,13 +449,21 @@ const DEFAULT_DB: StoreSchema = {
       transactionRef: 'UTR-519082341122',
       status: 'Verified',
       note: 'Verified against Axis settlement batch #14.',
+      verifiedBy: 'Finance Desk // Batch #14',
     },
     {
       id: 'PAY-103',
+      receiptNumber: 'RCPT-HU27-103',
       participantId: 'HU27-P-0602',
       participantName: 'Karthikeya A.',
       teamId: 'TEAM-849',
       teamName: 'CRIMSON QUANTA',
+      memberCount: 2,
+      upiId: 'hackutsav27@okaxis',
+      utrNumber: 'UTR-662019283746',
+      paymentDate: '18 Jan 2027',
+      paymentTime: '06:05 PM IST',
+      paidAtISO: '2027-01-18T18:05:00+05:30',
       amount: 800,
       currency: 'INR',
       date: '2027-01-18 18:05 IST',
@@ -336,6 +471,7 @@ const DEFAULT_DB: StoreSchema = {
       transactionRef: 'UTR-662019283746',
       status: 'Pending',
       note: 'Awaiting bank UTR reconciliation check.',
+      verifiedBy: 'Pending Verification',
     },
   ],
   paymentAuditLog: [
@@ -506,6 +642,15 @@ const DEFAULT_DB: StoreSchema = {
     history: [
       {
         id: 'PAY-101',
+        receiptNumber: 'RCPT-HU27-101',
+        teamId: 'TEAM-784',
+        teamName: 'CRIMSON VORTEX',
+        memberCount: 4,
+        upiId: 'hackutsav27@okaxis',
+        utrNumber: 'UTR-409827165432',
+        paymentDate: '12 Jan 2027',
+        paymentTime: '02:15 PM IST',
+        paidAtISO: '2027-01-12T14:15:00+05:30',
         date: '2027-01-12 14:15 IST',
         amount: 800,
         currency: 'INR',
@@ -513,6 +658,7 @@ const DEFAULT_DB: StoreSchema = {
         transactionRef: 'UTR-409827165432',
         status: 'Verified',
         note: 'Team registration fee (4 members) verified & locked.',
+        verifiedBy: 'Finance Desk // Automated Recon #12',
       },
     ],
   },
@@ -871,6 +1017,15 @@ export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
           history: [
             {
               id: 'PAY-102',
+              receiptNumber: 'RCPT-HU27-102',
+              teamId: 'TEAM-812',
+              teamName: 'OBSIDIAN PULSE',
+              memberCount: 2,
+              upiId: 'hackutsav27@okaxis',
+              utrNumber: 'UTR-519082341122',
+              paymentDate: '14 Jan 2027',
+              paymentTime: '09:40 AM IST',
+              paidAtISO: '2027-01-14T09:40:00+05:30',
               date: '2027-01-14 09:40 IST',
               amount: 800,
               currency: 'INR',
@@ -878,6 +1033,7 @@ export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
               transactionRef: 'UTR-519082341122',
               status: 'Verified',
               note: 'Verified against Axis settlement batch #14.',
+              verifiedBy: 'Finance Desk // Batch #14',
             },
           ],
         },
@@ -935,6 +1091,15 @@ export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
           history: [
             {
               id: 'PAY-103',
+              receiptNumber: 'RCPT-HU27-103',
+              teamId: 'TEAM-849',
+              teamName: 'CRIMSON QUANTA',
+              memberCount: 2,
+              upiId: 'hackutsav27@okaxis',
+              utrNumber: 'UTR-662019283746',
+              paymentDate: '18 Jan 2027',
+              paymentTime: '06:05 PM IST',
+              paidAtISO: '2027-01-18T18:05:00+05:30',
               date: '2027-01-18 18:05 IST',
               amount: 800,
               currency: 'INR',
@@ -942,6 +1107,7 @@ export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
               transactionRef: 'UTR-662019283746',
               status: 'Pending',
               note: 'Awaiting bank UTR reconciliation check.',
+              verifiedBy: 'Pending Verification',
             },
           ],
         },
@@ -1048,7 +1214,167 @@ export function syncAvatarsInStore(store: StoreSchema): StoreSchema {
     })
   );
 
+  // Enrich & normalize payment records with authoritative team details (memberCount, teamName, date/time)
+  const enrichPaymentRecord = (
+    rec: PaymentRecord,
+    teamId: string,
+    defaultUpiId: string,
+    defaultVerifiedBy: string
+  ): PaymentRecord => {
+    const teamRec = store.teamsRegistry.find((t) => t.id === teamId);
+    const parsedDT = parseLegacyPaymentDateTime(rec.date, rec.paidAtISO);
+    const utr = rec.utrNumber || rec.transactionRef;
+    return {
+      ...rec,
+      receiptNumber: deriveReceiptNumber(rec.id, rec.receiptNumber),
+      teamId,
+      teamName: teamRec?.name ?? rec.teamName ?? 'TEAM',
+      memberCount: teamRec ? teamRec.members.length : rec.memberCount ?? 1,
+      upiId: rec.upiId || defaultUpiId,
+      utrNumber: utr,
+      transactionRef: rec.transactionRef || utr,
+      paymentDate: rec.paymentDate || parsedDT.paymentDate,
+      paymentTime: rec.paymentTime || parsedDT.paymentTime,
+      verifiedBy: rec.verifiedBy || defaultVerifiedBy,
+    };
+  };
+
+  store.paymentsRegistry = store.paymentsRegistry.map((p) => {
+    const teamRec = store.teamsRegistry.find((t) => t.id === p.teamId);
+    const parsedDT = parseLegacyPaymentDateTime(p.date, p.paidAtISO);
+    const utr = p.utrNumber || p.transactionRef;
+    return {
+      ...p,
+      receiptNumber: deriveReceiptNumber(p.id, p.receiptNumber),
+      teamName: teamRec?.name ?? p.teamName,
+      memberCount: teamRec ? teamRec.members.length : p.memberCount ?? 1,
+      upiId: p.upiId || store.payment.upiId || 'hackutsav27@okaxis',
+      utrNumber: utr,
+      paymentDate: p.paymentDate || parsedDT.paymentDate,
+      paymentTime: p.paymentTime || parsedDT.paymentTime,
+      verifiedBy:
+        p.verifiedBy ||
+        (p.status === 'Verified' ? 'Finance Desk // Verified' : 'Pending Verification'),
+    };
+  });
+
+  store.payment.history = store.payment.history.map((rec) =>
+    enrichPaymentRecord(rec, store.team.id, store.payment.upiId, store.payment.verifiedBy)
+  );
+
+  for (const acc of store.participantAccounts) {
+    acc.payment.history = acc.payment.history
+      .filter((rec) => !rec.teamId || rec.teamId === acc.teamId)
+      .map((rec) =>
+        enrichPaymentRecord(rec, acc.teamId, acc.payment.upiId, acc.payment.verifiedBy)
+      );
+  }
+
   return store;
+}
+
+function buildIsolatedTeamPayment(
+  synced: StoreSchema,
+  account: StoredParticipantAccount
+): PaymentInfo {
+  const teamRec = synced.teamsRegistry.find((t) => t.id === account.teamId);
+  const teamName = teamRec?.name ?? synced.team.name;
+  const memberCount = teamRec ? teamRec.members.length : 1;
+  const defaultUpi = account.payment.upiId || synced.payment.upiId || 'hackutsav27@okaxis';
+
+  // Authoritative payment records strictly scoped to account.teamId
+  const registryRecords: PaymentRecord[] = synced.paymentsRegistry
+    .filter((p) => p.teamId === account.teamId)
+    .map((p) => {
+      const normalizedStatus: PaymentStatus =
+        p.status === 'Verified' ? 'Verified' : p.status === 'Rejected' || p.status === 'Failed' ? 'Rejected' : 'Pending';
+      const parsedDT = parseLegacyPaymentDateTime(p.date, p.paidAtISO);
+      return {
+        id: p.id,
+        receiptNumber: deriveReceiptNumber(p.id, p.receiptNumber),
+        teamId: account.teamId,
+        teamName,
+        memberCount,
+        upiId: p.upiId || defaultUpi,
+        utrNumber: p.utrNumber || p.transactionRef,
+        paymentDate: p.paymentDate || parsedDT.paymentDate,
+        paymentTime: p.paymentTime || parsedDT.paymentTime,
+        paidAtISO: p.paidAtISO,
+        date: p.date,
+        amount: p.amount,
+        currency: p.currency,
+        method: p.method,
+        transactionRef: p.transactionRef,
+        status: normalizedStatus,
+        note: p.note,
+        verifiedBy: p.verifiedBy || account.payment.verifiedBy,
+      };
+    });
+
+  const historyMap = new Map<string, PaymentRecord>();
+  for (const r of registryRecords) {
+    historyMap.set(r.id, r);
+  }
+  for (const h of account.payment.history) {
+    if ((!h.teamId || h.teamId === account.teamId) && !historyMap.has(h.id)) {
+      historyMap.set(h.id, {
+        ...h,
+        teamId: account.teamId,
+        teamName,
+        memberCount,
+      });
+    }
+  }
+
+  const mergedHistory = Array.from(historyMap.values());
+  const verifiedRec = mergedHistory.find((r) => r.status === 'Verified');
+  const latestRec = verifiedRec ?? mergedHistory[0];
+
+  const teamRegStatus = teamRec?.registrationStatus ?? account.payment.registrationStatus;
+  const teamPayStatus: PaymentStatus = verifiedRec
+    ? 'Verified'
+    : teamRec?.paymentStatus === 'Rejected' || teamRec?.paymentStatus === 'Failed'
+    ? 'Rejected'
+    : latestRec?.status ?? account.payment.status;
+
+  return {
+    ...account.payment,
+    registrationStatus: teamRegStatus,
+    status: teamPayStatus,
+    transactionRef: latestRec?.transactionRef ?? account.payment.transactionRef,
+    verifiedBy: latestRec?.verifiedBy ?? account.payment.verifiedBy,
+    history: mergedHistory,
+  };
+}
+
+export function toTeamPaymentStatusPayload(
+  store: StoreSchema,
+  participantId: string
+): PaymentStatusPayload | null {
+  const synced = syncAvatarsInStore(structuredClone(store));
+  const account = synced.participantAccounts.find((a) => a.id === participantId);
+  if (!account) return null;
+
+  const teamRec = synced.teamsRegistry.find((t) => t.id === account.teamId);
+  const isolatedPayment = buildIsolatedTeamPayment(synced, account);
+  const state = resolveRegistrationPaymentState(
+    isolatedPayment.registrationStatus,
+    isolatedPayment.status
+  );
+  const verifiedRecord = state.canDownloadReceipt
+    ? isolatedPayment.history.find((h) => h.status === 'Verified') ?? null
+    : null;
+
+  return {
+    condition: state.condition,
+    statusLabel: state.statusLabel,
+    canDownloadReceipt: state.canDownloadReceipt,
+    teamId: account.teamId,
+    teamName: teamRec?.name ?? 'TEAM',
+    memberCount: teamRec ? teamRec.members.length : 1,
+    payment: isolatedPayment,
+    verifiedRecord,
+  };
 }
 
 export function toParticipantPayloadForAccount(
@@ -1060,6 +1386,11 @@ export function toParticipantPayloadForAccount(
   if (!account) return null;
 
   const teamRec = synced.teamsRegistry.find((t) => t.id === account.teamId);
+  const isolatedPayment = buildIsolatedTeamPayment(synced, account);
+  const syncedTicket: TicketInfo = {
+    ...account.ticket,
+    registrationStatus: isolatedPayment.registrationStatus,
+  };
   const resolvedTeam: TeamInfo =
     account.teamId === synced.team.id
       ? synced.team
@@ -1099,8 +1430,8 @@ export function toParticipantPayloadForAccount(
     eventTimer: computeLiveTimerSnapshot(synced.eventTimer),
     participant: account.participant,
     team: resolvedTeam,
-    ticket: account.ticket,
-    payment: account.payment,
+    ticket: syncedTicket,
+    payment: isolatedPayment,
     schedule: synced.schedule,
     foodSchedule: synced.foodSchedule,
     announcements: synced.announcements,

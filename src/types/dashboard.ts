@@ -93,6 +93,15 @@ export interface TicketInfo {
 
 export interface PaymentRecord {
   id: string;
+  receiptNumber?: string;
+  teamId?: string;
+  teamName?: string;
+  memberCount?: number;
+  upiId?: string;
+  utrNumber?: string;
+  paymentDate?: string;
+  paymentTime?: string;
+  paidAtISO?: string;
   date: string;
   amount: number;
   currency: string;
@@ -100,6 +109,26 @@ export interface PaymentRecord {
   transactionRef: string;
   status: PaymentStatus;
   note: string;
+  verifiedBy?: string;
+}
+
+export type RegistrationPaymentCondition =
+  | 'REGISTRATION_PENDING'
+  | 'PAYMENT_PENDING'
+  | 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL';
+
+export interface PaymentStatusPayload {
+  condition: RegistrationPaymentCondition;
+  statusLabel:
+    | 'Registration Pending'
+    | 'Payment Pending'
+    | 'Registration Completed – Payment Successful';
+  canDownloadReceipt: boolean;
+  teamId: string;
+  teamName: string;
+  memberCount: number;
+  payment: PaymentInfo;
+  verifiedRecord: PaymentRecord | null;
 }
 
 export interface PaymentInfo {
@@ -262,10 +291,17 @@ export interface AdminParticipantRecord {
 
 export interface AdminPaymentRecord {
   id: string;
+  receiptNumber?: string;
   participantId: string;
   participantName: string;
   teamId: string;
   teamName: string;
+  memberCount?: number;
+  upiId?: string;
+  utrNumber?: string;
+  paymentDate?: string;
+  paymentTime?: string;
+  paidAtISO?: string;
   amount: number;
   currency: string;
   date: string;
@@ -273,6 +309,7 @@ export interface AdminPaymentRecord {
   transactionRef: string;
   status: 'Verified' | 'Pending' | 'Failed' | 'Rejected' | 'Refunded';
   note: string;
+  verifiedBy?: string;
 }
 
 export interface PaymentAuditEntry {

@@ -15,6 +15,10 @@ export interface DashboardLayoutProps<T extends string = string> {
   navItems?: SidebarNavItem[];
   sectionTitle?: string;
   showNotifications?: boolean;
+  countdownConfig?: {
+    registrationOpenISO: string;
+    registrationCloseISO: string;
+  };
   activeNav: T;
   onSelectNav: (nav: T) => void;
   onMarkAnnouncementRead?: (id: string) => void;
@@ -35,6 +39,7 @@ export function DashboardLayout<T extends string = string>({
   navItems,
   sectionTitle,
   showNotifications = true,
+  countdownConfig,
   activeNav,
   onSelectNav,
   onMarkAnnouncementRead,
@@ -66,6 +71,7 @@ export function DashboardLayout<T extends string = string>({
         userRole={userRole}
         userAvatarUrl={userAvatarUrl}
         showNotifications={showNotifications}
+        countdownConfig={countdownConfig}
         unreadCount={unreadCount}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         onToggleNotifications={() => setNotifOpen((v) => !v)}

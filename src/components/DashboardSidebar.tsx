@@ -36,7 +36,7 @@ const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
   { id: 'team', label: 'My Team', icon: (c) => <IconTeam color={c} /> },
   { id: 'profile', label: 'My Profile', icon: (c) => <IconProfile color={c} /> },
   { id: 'ticket', label: 'My Ticket', icon: (c) => <IconTicket color={c} /> },
-  { id: 'payment', label: 'Payment Details', icon: (c) => <IconPayment color={c} /> },
+  { id: 'payment', label: 'Payment & Registration', icon: (c) => <IconPayment color={c} /> },
   { id: 'schedule', label: 'Event Schedule', icon: (c) => <IconCalendar color={c} /> },
   { id: 'food', label: 'Food Schedule', icon: (c) => <IconFood color={c} /> },
   { id: 'announcements', label: 'Announcements', icon: (c) => <IconAnnouncements color={c} /> },

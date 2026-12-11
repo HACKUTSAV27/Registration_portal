@@ -8,6 +8,7 @@ import type {
   Participant,
   ParticipantRequest,
   PaymentInfo,
+  PaymentStatusPayload,
   ScheduleItem,
   SharedEventTimer,
   TeamInfo,
@@ -122,7 +123,31 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  submitPayment: (payload: { transactionRef: string; method: string; note?: string }) =>
+  getPaymentStatus: () => request<PaymentStatusPayload>('/api/payment/status'),
+
+  downloadPaymentReceiptPdf: async (): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch('/api/payment/receipt/pdf', {
+      method: 'GET',
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      let message = `Unable to download E-Receipt PDF (${res.status})`;
+      try {
+        const err = (await res.json()) as { error?: string };
+        if (err.error) message = err.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(message);
+    }
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || 'HACKUTSAV27-E-Receipt.pdf';
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+
+  submitPayment: (payload: { transactionRef: string; method: string; note?: string; upiId?: string }) =>
     request<{ payment: PaymentInfo }>('/api/payment/submit', {
       method: 'POST',
       body: JSON.stringify(payload),

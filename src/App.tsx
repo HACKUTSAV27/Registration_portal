@@ -232,6 +232,14 @@ export const App: React.FC = () => {
         <DashboardLayout
           participant={data.participant}
           announcements={data.announcements}
+          countdownConfig={
+            activeNav === 'payment'
+              ? {
+                  registrationOpenISO: data.eventConfig.registrationOpenISO,
+                  registrationCloseISO: data.eventConfig.registrationCloseISO,
+                }
+              : undefined
+          }
           activeNav={activeNav}
           onSelectNav={setActiveNav}
           onMarkAnnouncementRead={async (id) => {
@@ -301,6 +309,11 @@ export const App: React.FC = () => {
           {activeNav === 'payment' && (
             <PaymentView
               payment={data.payment}
+              participant={data.participant}
+              team={data.team}
+              ticket={data.ticket}
+              eventConfig={data.eventConfig}
+              onOpenTicket={() => setActiveNav('ticket')}
               onSubmitPayment={async (payload) => {
                 const res = await api.submitPayment(payload);
                 setData((prev) => (prev ? { ...prev, payment: res.payment } : prev));
