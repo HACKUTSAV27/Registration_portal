@@ -246,6 +246,7 @@ export interface VolunteerProfile {
   hasCustomAvatar?: boolean;
   active: boolean;
   createdAt: string;
+  lastLoginAt?: string | null;
 }
 
 export interface AdminTeamRecord {
@@ -290,6 +291,7 @@ export interface AdminParticipantRecord {
   registrationStatus: RegistrationStatus;
   paymentStatus: 'Verified' | 'Pending' | 'Failed' | 'Rejected' | 'Refunded';
   checkInStatus: 'Not Checked In' | 'Pre-Verified' | 'Checked In';
+  lastLoginAt?: string | null;
 }
 
 export interface AdminPaymentRecord {

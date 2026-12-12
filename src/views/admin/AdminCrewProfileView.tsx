@@ -25,12 +25,14 @@ export interface AdminVolunteersViewProps {
       action?: 'promote' | 'demote';
     }
   ) => Promise<void>;
+  onDeleteVolunteer: (id: string) => Promise<void>;
 }
 
 export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
   volunteers,
   onCreateVolunteer,
   onUpdateVolunteer,
+  onDeleteVolunteer,
 }) => {
   const [form, setForm] = useState({
     username: '',
@@ -48,6 +50,26 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
   const [editRole, setEditRole] = useState('');
   const [editZone, setEditZone] = useState('');
   const [editShift, setEditShift] = useState('');
+  const [volSearch, setVolSearch] = useState('');
+  const [volFilter, setVolFilter] = useState<'ALL' | 'ACTIVE' | 'DEMOTED'>('ALL');
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const activeCount = volunteers.filter((v) => v.active).length;
+  const demotedCount = volunteers.length - activeCount;
+  const filteredVolunteers = volunteers.filter((v) => {
+    const q = volSearch.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      v.name.toLowerCase().includes(q) ||
+      v.username.toLowerCase().includes(q) ||
+      v.id.toLowerCase().includes(q) ||
+      v.zone.toLowerCase().includes(q) ||
+      v.email.toLowerCase().includes(q);
+    const matchStatus =
+      volFilter === 'ALL' || (volFilter === 'ACTIVE' ? v.active : !v.active);
+    return matchSearch && matchStatus;
+  });
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,8 +118,33 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
         </form>
       </MetallicCard>
 
+      <MetallicCard
+        featured
+        title="VOLUNTEER MONITORING"
+        subtitle={`${volunteers.length} TOTAL // ${activeCount} ACTIVE // ${demotedCount} DEMOTED`}
+        icon={<IconUsers size={17} color="#E11D38" />}
+      >
+        <div className="hu-two-col">
+          <input
+            className="hu-input"
+            value={volSearch}
+            onChange={(e) => setVolSearch(e.target.value)}
+            placeholder="Search name, ID, username, zone..."
+          />
+          <select
+            className="hu-select"
+            value={volFilter}
+            onChange={(e) => setVolFilter(e.target.value as 'ALL' | 'ACTIVE' | 'DEMOTED')}
+          >
+            <option value="ALL">Status: All Volunteers</option>
+            <option value="ACTIVE">Active / Promoted Only</option>
+            <option value="DEMOTED">Demoted / Restricted Only</option>
+          </select>
+        </div>
+      </MetallicCard>
+
       <div className="hu-two-col">
-        {volunteers.map((v) => (
+        {filteredVolunteers.map((v) => (
           <MetallicCard key={v.id} interactive>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -126,6 +173,12 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
             <div style={{ fontSize: '0.66rem', color: '#99969A', marginTop: '10px', lineHeight: 1.6 }}>
               <div>CONTACT: {v.phone} · {v.email}</div>
               <div>ZONE / SHIFT: {v.zone} · {v.shift}</div>
+              <div>
+                LAST LOGIN:{' '}
+                {v.lastLoginAt
+                  ? new Date(v.lastLoginAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'
+                  : 'Never signed in'}
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
@@ -150,6 +203,44 @@ export const AdminVolunteersView: React.FC<AdminVolunteersViewProps> = ({
               >
                 {v.active ? 'DEMOTE VOLUNTEER' : 'PROMOTE VOLUNTEER'}
               </MetallicButton>
+              {confirmRemoveId === v.id ? (
+                <>
+                  <MetallicButton
+                    size="sm"
+                    disabled={removingId === v.id}
+                    onClick={async () => {
+                      setRemovingId(v.id);
+                      setErr(null);
+                      try {
+                        await onDeleteVolunteer(v.id);
+                        setConfirmRemoveId(null);
+                      } catch (e2) {
+                        setErr(e2 instanceof Error ? e2.message : 'Unable to remove volunteer');
+                      } finally {
+                        setRemovingId(null);
+                      }
+                    }}
+                  >
+                    {removingId === v.id ? 'REMOVING...' : 'CONFIRM REMOVE'}
+                  </MetallicButton>
+                  <MetallicButton
+                    size="sm"
+                    variant="ghost"
+                    disabled={removingId === v.id}
+                    onClick={() => setConfirmRemoveId(null)}
+                  >
+                    CANCEL
+                  </MetallicButton>
+                </>
+              ) : (
+                <MetallicButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setConfirmRemoveId(v.id)}
+                >
+                  REMOVE VOLUNTEER
+                </MetallicButton>
+              )}
             </div>
 
             {editingId === v.id && (

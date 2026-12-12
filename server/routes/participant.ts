@@ -1120,6 +1120,88 @@ participantRouter.post(
   })
 );
 
+participantRouter.delete(
+  '/team/members/:memberId',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    if (
+      !consumeLimiter(teamActionLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many team member updates.',
+      })
+    ) {
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_leader_id=eq.${user.user_id}&select=*`
+    );
+    if (!team) {
+      res.status(403).json({ error: 'Only the team lead can remove members from the team.' });
+      return;
+    }
+    if (team.payment_status === 'Verified') {
+      res.status(403).json({
+        error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
+      });
+      return;
+    }
+
+    const memberParam = paramStr(req.params.memberId).trim();
+    if (!memberParam) {
+      res.status(400).json({ error: 'Member ID is required.' });
+      return;
+    }
+
+    let targetMember = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&member_code=eq.${encodeURIComponent(memberParam)}&select=*`
+    );
+    if (!targetMember) {
+      const targetUser = await sbSelectSingle<DbUserRow>(
+        'users',
+        `participant_code=eq.${encodeURIComponent(memberParam)}&role=eq.participant&select=user_id`
+      );
+      if (targetUser) {
+        targetMember = await sbSelectSingle<DbTeamMemberRow>(
+          'team_members',
+          `team_id=eq.${team.team_id}&user_id=eq.${targetUser.user_id}&select=*`
+        );
+      }
+    }
+    if (!targetMember) {
+      res.status(404).json({ error: 'Team member not found on your roster.' });
+      return;
+    }
+    if (targetMember.is_leader || targetMember.user_id === user.user_id) {
+      res.status(400).json({ error: 'Team lead cannot remove themselves from the team.' });
+      return;
+    }
+
+    await sbDelete('team_members', `team_member_id=eq.${targetMember.team_member_id}`);
+    if (targetMember.user_id) {
+      await sbDelete(
+        'tickets',
+        `user_id=eq.${targetMember.user_id}&team_id=eq.${team.team_id}`
+      ).catch(() => {});
+    }
+
+    const acceptedRemaining = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&invite_status=eq.accepted&select=team_member_id`
+    );
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, {
+      team_size: Math.max(1, acceptedRemaining.length),
+    });
+
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ team: pub.team });
+  })
+);
+
 participantRouter.get(
   '/tickets/team',
   asyncHandler(async (req, res) => {

@@ -226,16 +226,25 @@ export interface AdminParticipantsViewProps {
     id: string,
     payload: { status?: 'Confirmed' | 'Pending'; checkInStatus?: 'Not Checked In' | 'Pre-Verified' | 'Checked In' }
   ) => Promise<void>;
+  onDeleteParticipant: (id: string) => Promise<void>;
 }
 
 export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
   participants,
   onUpdateParticipant,
+  onDeleteParticipant,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'name' | 'id' | 'team'>('id');
   const [selected, setSelected] = useState<AdminParticipantRecord | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+
+  const checkedInCount = participants.filter((p) => p.checkInStatus === 'Checked In').length;
+  const verifiedPayCount = participants.filter((p) => p.paymentStatus === 'Verified').length;
+  const unassignedCount = participants.filter((p) => p.teamId === 'UNASSIGNED').length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -259,7 +268,12 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <MetallicCard featured title="REGISTERED PARTICIPANTS" subtitle={`${filtered.length} PARTICIPANTS`} icon={<IconUsers size={17} color="#E11D38" />}>
+      <MetallicCard
+        featured
+        title="PARTICIPANT MONITORING & CONTROL"
+        subtitle={`${filtered.length} SHOWN // ${participants.length} TOTAL // ${checkedInCount} CHECKED IN // ${verifiedPayCount} PAID // ${unassignedCount} UNASSIGNED`}
+        icon={<IconUsers size={17} color="#E11D38" />}
+      >
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
             className="hu-input"
@@ -351,7 +365,18 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
               <div>PHONE: {selected.phone}</div>
               <div>COLLEGE: {selected.college} ({selected.branch})</div>
               <div>CHECK-IN: {selected.checkInStatus}</div>
+              <div>
+                LAST LOGIN:{' '}
+                {selected.lastLoginAt
+                  ? new Date(selected.lastLoginAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'
+                  : 'Never signed in'}
+              </div>
             </div>
+            {actionErr && (
+              <div style={{ marginTop: '8px', fontSize: '0.68rem', color: '#FCA5A5' }}>
+                {actionErr}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
               <MetallicButton
                 size="sm"
@@ -362,7 +387,54 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
               >
                 MARK CHECKED IN
               </MetallicButton>
-              <MetallicButton size="sm" variant="ghost" onClick={() => setSelected(null)}>
+              {confirmRemoveId === selected.id ? (
+                <>
+                  <MetallicButton
+                    size="sm"
+                    disabled={removingId === selected.id}
+                    onClick={async () => {
+                      setRemovingId(selected.id);
+                      setActionErr(null);
+                      try {
+                        await onDeleteParticipant(selected.id);
+                        setConfirmRemoveId(null);
+                        setSelected(null);
+                      } catch (err) {
+                        setActionErr(err instanceof Error ? err.message : 'Unable to remove participant');
+                      } finally {
+                        setRemovingId(null);
+                      }
+                    }}
+                  >
+                    {removingId === selected.id ? 'REMOVING...' : 'CONFIRM REMOVE'}
+                  </MetallicButton>
+                  <MetallicButton
+                    size="sm"
+                    variant="ghost"
+                    disabled={removingId === selected.id}
+                    onClick={() => setConfirmRemoveId(null)}
+                  >
+                    CANCEL
+                  </MetallicButton>
+                </>
+              ) : (
+                <MetallicButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setConfirmRemoveId(selected.id)}
+                >
+                  REMOVE PARTICIPANT
+                </MetallicButton>
+              )}
+              <MetallicButton
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setConfirmRemoveId(null);
+                  setActionErr(null);
+                  setSelected(null);
+                }}
+              >
                 CLOSE
               </MetallicButton>
             </div>

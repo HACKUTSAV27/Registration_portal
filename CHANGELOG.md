@@ -7,6 +7,11 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-12
+- **Team-Lead Member Removal & Admin Volunteer/Participant Monitoring + Removal**:
+  - Added `DELETE /api/team/members/:memberId` in `server/routes/participant.ts`, plus `REMOVE MEMBER` (with 2-step confirmation) in `TeamView.tsx`, `api.ts`, and `App.tsx`, allowing the Team Lead to remove non-leader members before payment verification while keeping the leader protected (`400`) and verified-payment rosters locked (`403`).
+  - Added `DELETE /api/admin/participants/:id` and `DELETE /api/admin/volunteers/:id` in `server/routes/admin.ts` with safe session revocation, avatar cleanup, FK child cleanup, and automatic team-leadership transfer or empty-team cleanup when deleting a Team Lead.
+  - Updated `buildAdminDashboardPayload` in `server/data/supabaseStore.ts` to include unassigned participants and `lastLoginAt` monitoring telemetry on `AdminParticipantRecord` & `VolunteerProfile`.
+  - Enhanced `AdminParticipantsView` (`AdminTeamsParticipantsView.tsx`), `AdminVolunteersView` (`AdminCrewProfileView.tsx`), and `AdminPortal.tsx` with search/status filtering, monitoring counts (`Active`/`Demoted`, `Checked In`/`Paid`/`Unassigned`), `lastLoginAt` display, and 2-step `REMOVE PARTICIPANT` / `REMOVE VOLUNTEER` controls.
 - **Team-Lead Join Approval Notifications, Mail Invite Shelved & Anti-Spam Rate Limiting**:
   - Shelved direct Gmail/email invite endpoints and UI (`POST /api/team/members` returns `410`; removed Gmail invite form & share links from `TeamView.tsx` and `api.ts`).
   - Updated `POST /api/team/join` (`server/routes/participant.ts`) so joining via `teamCode` creates a `pending` join request (`202 pendingApproval: true`) instead of auto-joining; requester sees pending approval state + `DELETE /api/team/join-request` (`cancelJoinRequest`), while Team Lead receives live `pendingJoinRequests` approval notifications (sidebar badge on `DashboardSidebar.tsx`, alert on `DashboardOverview.tsx`, and Approve/Reject panel on `TeamView.tsx`) via `POST /api/team/requests/:requestId/approve` & `POST /api/team/requests/:requestId/reject` with strict 4-member cap and concurrency guards.

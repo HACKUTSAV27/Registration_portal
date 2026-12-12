@@ -203,6 +203,11 @@ export const api = {
       method: 'POST',
     }),
 
+  removeTeamMember: (memberId: string) =>
+    request<{ team: TeamInfo }>(`/api/team/members/${encodeURIComponent(memberId)}`, {
+      method: 'DELETE',
+    }),
+
   updateTeam: (
     payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
   ) =>
@@ -376,6 +381,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteAdminParticipant: (id: string) =>
+    request<AdminDashboardPayload>(`/api/admin/participants/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
   updateAdminPayment: (id: string, payload: { status: string; evidenceNote: string }) =>
     request<AdminDashboardPayload>(`/api/admin/payments/${id}`, {
       method: 'PATCH',
@@ -459,5 +469,10 @@ export const api = {
     request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+
+  deleteVolunteer: (id: string) =>
+    request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     }),
 };

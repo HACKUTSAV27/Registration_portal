@@ -382,6 +382,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             const next = await api.updateAdminParticipant(id, payload);
             setData(next);
           }}
+          onDeleteParticipant={async (id) => {
+            const next = await api.deleteAdminParticipant(id);
+            setData(next);
+          }}
         />
       )}
 
@@ -470,6 +474,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           onUpdateVolunteer={async (id, payload) => {
             const res = await api.updateVolunteer(id, payload);
             setData((prev) => (prev ? { ...prev, volunteers: res.volunteers } : prev));
+          }}
+          onDeleteVolunteer={async (id) => {
+            const res = await api.deleteVolunteer(id);
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    volunteers: res.volunteers,
+                    stats: { ...prev.stats, totalVolunteers: res.volunteers.length },
+                  }
+                : prev
+            );
           }}
         />
       )}

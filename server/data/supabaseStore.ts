@@ -777,6 +777,7 @@ export function sanitizeVolunteer(u: DbUserRow): VolunteerProfile {
     hasCustomAvatar: Boolean(u.has_custom_avatar),
     active: Boolean(u.active),
     createdAt: u.created_at,
+    lastLoginAt: u.last_login_at,
   };
 }
 
@@ -1805,8 +1806,10 @@ export async function buildAdminDashboardPayload(): Promise<AdminDashboardPayloa
     };
   });
 
+  const seenParticipantUserIds = new Set<number>();
   const participants: AdminParticipantRecord[] = allTeamMembers.map((m) => {
     const u = m.user_id ? userById.get(m.user_id) : undefined;
+    if (u) seenParticipantUserIds.add(u.user_id);
     const t = teamById.get(m.team_id);
     const name = u ? fullNameOf(u).toUpperCase() : m.member_name || m.invited_email;
     return {
@@ -1824,8 +1827,31 @@ export async function buildAdminDashboardPayload(): Promise<AdminDashboardPayloa
       registrationStatus: t?.registration_status || 'Pending',
       paymentStatus: t?.payment_status || 'Pending',
       checkInStatus: (u?.check_in_status || 'Not Checked In') as AdminParticipantRecord['checkInStatus'],
+      lastLoginAt: u?.last_login_at ?? null,
     };
   });
+
+  // Also include unassigned registered participant accounts so admin can monitor & remove them
+  for (const u of allUsers) {
+    if (u.role !== 'participant' || seenParticipantUserIds.has(u.user_id)) continue;
+    participants.push({
+      id: participantCodeOf(u),
+      name: fullNameOf(u).toUpperCase(),
+      role: u.display_role || 'PARTICIPANT',
+      email: u.email,
+      phone: u.contact_number || '',
+      college: u.college_name || '',
+      branch: u.branch || '',
+      year: u.academic_year || '3rd Year (B.Tech)',
+      avatarUrl: resolveAvatarUrl(u, true),
+      teamId: 'UNASSIGNED',
+      teamName: 'SOLO / UNASSIGNED',
+      registrationStatus: 'Pending',
+      paymentStatus: 'Pending',
+      checkInStatus: (u.check_in_status || 'Not Checked In') as AdminParticipantRecord['checkInStatus'],
+      lastLoginAt: u.last_login_at ?? null,
+    });
+  }
 
   const payments: AdminPaymentRecord[] = allPayments.map((p) => {
     const u = p.participant_id ? userById.get(p.participant_id) : undefined;

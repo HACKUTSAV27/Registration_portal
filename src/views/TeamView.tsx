@@ -30,6 +30,7 @@ export interface TeamViewProps {
   onCancelJoinRequest?: () => Promise<void>;
   onApproveJoinRequest?: (requestId: number) => Promise<void>;
   onRejectJoinRequest?: (requestId: number) => Promise<void>;
+  onRemoveMember?: (memberId: string) => Promise<void>;
   onUpdateTeam: (
     payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
   ) => Promise<void>;
@@ -43,6 +44,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
   onCancelJoinRequest,
   onApproveJoinRequest,
   onRejectJoinRequest,
+  onRemoveMember,
   onUpdateTeam,
 }) => {
   const isUnassigned = team.id === 'UNASSIGNED' || team.teamCode === 'NO-TEAM';
@@ -71,6 +73,8 @@ export const TeamView: React.FC<TeamViewProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
   const [approvalBusyId, setApprovalBusyId] = useState<number | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
 
   useEffect(() => {
@@ -153,6 +157,21 @@ export const TeamView: React.FC<TeamViewProps> = ({
       setFeedback(err instanceof Error ? err.message : 'Unable to reject request');
     } finally {
       setApprovalBusyId(null);
+    }
+  };
+
+  const handleRemoveMember = async (memberId: string) => {
+    if (!onRemoveMember) return;
+    setRemovingId(memberId);
+    setFeedback(null);
+    try {
+      await onRemoveMember(memberId);
+      setConfirmRemoveId(null);
+      setFeedback('MEMBER REMOVED FROM SQUAD');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to remove member');
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -693,6 +712,40 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 </span>
               ))}
             </div>
+            {isCurrentUserLeader && !m.isLeader && onRemoveMember && (
+              <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {confirmRemoveId === m.id ? (
+                  <>
+                    <MetallicButton
+                      type="button"
+                      size="sm"
+                      disabled={removingId === m.id}
+                      onClick={() => void handleRemoveMember(m.id)}
+                    >
+                      {removingId === m.id ? 'REMOVING...' : 'CONFIRM REMOVE'}
+                    </MetallicButton>
+                    <MetallicButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={removingId === m.id}
+                      onClick={() => setConfirmRemoveId(null)}
+                    >
+                      CANCEL
+                    </MetallicButton>
+                  </>
+                ) : (
+                  <MetallicButton
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setConfirmRemoveId(m.id)}
+                  >
+                    REMOVE MEMBER
+                  </MetallicButton>
+                )}
+              </div>
+            )}
           </MetallicCard>
         ))}
       </div>

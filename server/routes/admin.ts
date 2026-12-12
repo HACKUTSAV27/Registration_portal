@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
+  deleteAvatarObject,
   sbDelete,
   sbInsert,
+  sbSelect,
   sbSelectSingle,
   sbUpdate,
 } from '../data/supabaseClient.js';
@@ -15,6 +17,7 @@ import {
   type DbParticipantRequestRow,
   type DbPaymentRow,
   type DbScheduleRow,
+  type DbTeamMemberRow,
   type DbTeamRow,
   type DbUserRow,
   findTeamByCodeOrId,
@@ -573,6 +576,129 @@ adminRouter.patch(
   })
 );
 
+adminRouter.delete(
+  '/admin/participants/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const targetId = paramStr(req.params.id).trim();
+    if (!targetId) {
+      res.status(400).json({ error: 'Participant ID is required.' });
+      return;
+    }
+
+    const invMatch = targetId.match(/^INV-(\d+)$/i);
+    if (invMatch) {
+      const deletedInv = await sbDelete<DbTeamMemberRow>(
+        'team_members',
+        `team_member_id=eq.${invMatch[1]}&user_id=is.null`
+      );
+      if (deletedInv.length === 0) {
+        res.status(404).json({ error: 'Participant invite record not found.' });
+        return;
+      }
+      sseHub.broadcastGlobalSync('participants');
+      sseHub.broadcastGlobalSync('teams');
+      res.json(await buildAdminDashboardPayload());
+      return;
+    }
+
+    const user = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(targetId)}&role=eq.participant&select=*`
+    );
+    if (!user) {
+      res.status(404).json({ error: 'Participant not found.' });
+      return;
+    }
+
+    await Promise.all([
+      revokeUserRoleSessions('participant', user.user_id),
+      revokeUserRoleSessions('gateway', user.user_id),
+    ]);
+
+    if (user.avatar_storage_path) {
+      await deleteAvatarObject(user.avatar_storage_path).catch(() => {});
+    }
+
+    // Handle team leadership or roster cleanup before deleting user row
+    const [ledTeams, memberships] = await Promise.all([
+      sbSelect<DbTeamRow>('teams', `team_leader_id=eq.${user.user_id}&select=*`),
+      sbSelect<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=*`),
+    ]);
+
+    for (const team of ledTeams) {
+      const remaining = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${team.team_id}&user_id=neq.${user.user_id}&select=*&order=team_member_id.asc`
+      );
+      const nextLeader =
+        remaining.find((m) => m.user_id !== null && m.invite_status === 'accepted') ??
+        remaining.find((m) => m.user_id !== null);
+      if (nextLeader && nextLeader.user_id) {
+        await sbUpdate('teams', `team_id=eq.${team.team_id}`, {
+          team_leader_id: nextLeader.user_id,
+          team_size: Math.max(
+            1,
+            remaining.filter((m) => m.invite_status === 'accepted').length
+          ),
+        });
+        await sbUpdate('team_members', `team_member_id=eq.${nextLeader.team_member_id}`, {
+          is_leader: true,
+          invite_status: 'accepted',
+        });
+      } else {
+        await sbDelete('team_members', `team_id=eq.${team.team_id}`).catch(() => {});
+        await sbDelete('tickets', `team_id=eq.${team.team_id}`).catch(() => {});
+        await sbDelete('payments', `team_id=eq.${team.team_id}`).catch(() => {});
+        await sbDelete('participant_requests', `team_id=eq.${team.team_id}`).catch(() => {});
+        await sbDelete('teams', `team_id=eq.${team.team_id}`);
+      }
+    }
+
+    const impactedTeamIds = [
+      ...new Set(
+        memberships
+          .map((m) => m.team_id)
+          .filter((tid) => !ledTeams.some((lt) => lt.team_id === tid))
+      ),
+    ];
+
+    await Promise.all([
+      sbDelete('team_members', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('tickets', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('meal_redemptions', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('user_schedule_bookmarks', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('user_meal_preferences', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('user_announcement_reads', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('contact_messages', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('participant_requests', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('auth_login_logs', `user_id=eq.${user.user_id}`).catch(() => {}),
+      sbDelete('user_sessions', `user_id=eq.${user.user_id}`).catch(() => {}),
+    ]);
+
+    for (const tid of impactedTeamIds) {
+      const left = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${tid}&invite_status=eq.accepted&select=team_member_id`
+      );
+      await sbUpdate('teams', `team_id=eq.${tid}`, { team_size: Math.max(1, left.length) }).catch(
+        () => {}
+      );
+    }
+
+    await sbDelete('users', `user_id=eq.${user.user_id}`);
+    await sbDelete('gateway_accounts', `email=eq.${encodeURIComponent(user.email.toLowerCase())}`).catch(
+      () => {}
+    );
+
+    sseHub.broadcastGlobalSync('participants');
+    sseHub.broadcastGlobalSync('teams');
+    res.json(await buildAdminDashboardPayload());
+  })
+);
+
 adminRouter.patch(
   '/admin/payments/:id',
   asyncHandler(async (req, res) => {
@@ -1047,6 +1173,49 @@ adminRouter.patch(
     if (Object.keys(patch).length > 0) {
       await sbUpdate('users', `user_id=eq.${vol.user_id}`, patch);
     }
+
+    const dash = await buildAdminDashboardPayload();
+    sseHub.broadcastGlobalSync('volunteers');
+    res.json({ volunteers: dash.volunteers });
+  })
+);
+
+adminRouter.delete(
+  '/admin/volunteers/:id',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const vol = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(paramStr(req.params.id))}&role=eq.volunteer&select=*`
+    );
+    if (!vol) {
+      res.status(404).json({ error: 'Volunteer not found.' });
+      return;
+    }
+
+    await Promise.all([
+      revokeUserRoleSessions('volunteer', vol.user_id),
+      revokeUserRoleSessions('gateway', vol.user_id),
+    ]);
+
+    if (vol.avatar_storage_path) {
+      await deleteAvatarObject(vol.avatar_storage_path).catch(() => {});
+    }
+
+    await Promise.all([
+      sbUpdate('meal_redemptions', `scanned_by_volunteer_id=eq.${vol.user_id}`, {
+        scanned_by_volunteer_id: null,
+      }).catch(() => {}),
+      sbDelete('auth_login_logs', `user_id=eq.${vol.user_id}`).catch(() => {}),
+      sbDelete('user_sessions', `user_id=eq.${vol.user_id}`).catch(() => {}),
+    ]);
+
+    await sbDelete('users', `user_id=eq.${vol.user_id}`);
+    await sbDelete('gateway_accounts', `email=eq.${encodeURIComponent(vol.email.toLowerCase())}`).catch(
+      () => {}
+    );
 
     const dash = await buildAdminDashboardPayload();
     sseHub.broadcastGlobalSync('volunteers');

@@ -502,6 +502,11 @@ export const App: React.FC = () => {
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
                 void loadParticipantDashboard(false);
               }}
+              onRemoveMember={async (memberId) => {
+                const res = await api.removeTeamMember(memberId);
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
               onUpdateTeam={async (payload) => {
                 const res = await api.updateTeam(payload);
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
