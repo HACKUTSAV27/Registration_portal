@@ -302,3 +302,16 @@
 @media (prefers-reduced-motion: reduce) {
   .deck-preview,.active-ticket-wrap { transition: none !important; animation: none !important; }
 }
+
+html[data-theme='light'] .event-mark {
+  border-color: rgba(56, 189, 248, 0.78);
+  background: rgba(30, 52, 76, 0.72);
+}
+
+html[data-theme='light'] .team-strip,
+html[data-theme='light'] .active-ticket,
+html[data-theme='light'] .deck-preview,
+html[data-theme='light'] .ticket-lock-panel {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(40, 48, 62, 0.88);
+}

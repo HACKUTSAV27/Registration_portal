@@ -13,7 +13,7 @@ export const QRCodeMatrix: React.FC<QRCodeMatrixProps> = ({ value, size = 148 })
     let active = true;
     QRCode.toDataURL(value, {
       width: size * 2,
-      margin: 2,
+      margin: 3,
       color: {
         dark: '#050506',
         light: '#D8D2C5',
@@ -36,9 +36,9 @@ export const QRCodeMatrix: React.FC<QRCodeMatrixProps> = ({ value, size = 148 })
       style={{
         display: 'inline-flex',
         padding: '8px',
-        background: 'rgba(48, 0, 9, 0.75)',
-        border: '1px solid rgba(225, 29, 56, 0.65)',
-        boxShadow: '0 0 24px rgba(181, 18, 42, 0.35)',
+        background: 'rgba(var(--hu-panel-tint-rgb), 0.75)',
+        border: '1px solid rgba(var(--hu-accent-rgb), 0.65)',
+        boxShadow: '0 0 24px rgba(var(--hu-accent-deep-rgb), 0.35)',
         clipPath: 'polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%)',
       }}
     >

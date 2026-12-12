@@ -7,10 +7,16 @@ export function buildDefaultAvatarUrl(name: string, highlightCrimson = true): st
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  const initials =
+  const rawInitials =
     parts.length >= 2
       ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
       : (parts[0]?.slice(0, 2) || 'HU').toUpperCase();
+  const initials = rawInitials
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
   const strokeColor = highlightCrimson ? '#B5122A' : '#D8D2C5';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">

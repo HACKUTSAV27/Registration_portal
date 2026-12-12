@@ -1,45 +1,64 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import type { RegisterParticipantPayload } from '../services/api';
 
 export interface ParticipantAuthViewProps {
   onLogin: (payload: { email: string; password: string }) => Promise<void>;
   onRegister: (payload: RegisterParticipantPayload) => Promise<void>;
   onBackHome: () => void;
+  initialMode?: 'login' | 'register';
+  initialEmail?: string;
+  initialName?: string;
+  backLabel?: string;
 }
 
 export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
   onLogin,
   onRegister,
   onBackHome,
+  initialMode = 'login',
+  initialEmail = '',
+  initialName = '',
+  backLabel = '← BACK TO SIGN IN',
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
   // Login state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(initialEmail);
   const [loginPassword, setLoginPassword] = useState('');
 
   // Registration state
   const [regForm, setRegForm] = useState<RegisterParticipantPayload>({
-    name: '',
-    email: '',
+    name: initialName,
+    email: initialEmail,
     password: '',
     phone: '',
     college: '',
     branch: 'Computer Science & Engineering',
     year: '3rd Year (B.Tech)',
-    role: 'TEAM LEAD // FULL-STACK',
-    teamMode: 'create',
-    teamName: '',
-    domain: 'AI & AUTONOMOUS INFRASTRUCTURE',
-    projectName: '',
-    teamCode: '',
+    role: 'PARTICIPANT // BUILDER',
   });
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (!initialEmail) return;
+    setLoginEmail((prev) => prev || initialEmail);
+    setRegForm((prev) => (prev.email ? prev : { ...prev, email: initialEmail }));
+  }, [initialEmail]);
+
+  useEffect(() => {
+    if (!initialName) return;
+    setRegForm((prev) => (prev.name ? prev : { ...prev, name: initialName }));
+  }, [initialName]);
 
   const handleSubmitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,6 +97,9 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
         padding: '24px 16px',
       }}
     >
+      <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+        <ThemeToggleButton compact />
+      </div>
       <MetallicCard
         featured
         style={{
@@ -90,7 +112,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
           <div className="hu-metallic-text" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.16em' }}>
             HACKUTSAV &apos;27
           </div>
-          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
+          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
             PARTICIPANT ACCESS PORTAL
           </div>
 
@@ -221,61 +243,12 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.12em' }}>TEAM SETUP:</span>
-              <MetallicButton
-                type="button"
-                size="sm"
-                variant={regForm.teamMode === 'create' ? 'primary' : 'ghost'}
-                onClick={() => setRegForm((f) => ({ ...f, teamMode: 'create' }))}
-              >
-                CREATE NEW TEAM
-              </MetallicButton>
-              <MetallicButton
-                type="button"
-                size="sm"
-                variant={regForm.teamMode === 'join' ? 'primary' : 'ghost'}
-                onClick={() => setRegForm((f) => ({ ...f, teamMode: 'join' }))}
-              >
-                JOIN EXISTING TEAM
-              </MetallicButton>
-            </div>
-
-            {regForm.teamMode === 'create' ? (
-              <div className="hu-three-col">
-                <input
-                  className="hu-input"
-                  value={regForm.teamName}
-                  onChange={(e) => setRegForm((f) => ({ ...f, teamName: e.target.value }))}
-                  placeholder="Team Name"
-                  required
-                />
-                <input
-                  className="hu-input"
-                  value={regForm.domain}
-                  onChange={(e) => setRegForm((f) => ({ ...f, domain: e.target.value }))}
-                  placeholder="Hackathon Domain"
-                  required
-                />
-                <input
-                  className="hu-input"
-                  value={regForm.projectName}
-                  onChange={(e) => setRegForm((f) => ({ ...f, projectName: e.target.value }))}
-                  placeholder="Project Name"
-                  required
-                />
-              </div>
-            ) : (
-              <input
-                className="hu-input"
-                value={regForm.teamCode}
-                onChange={(e) => setRegForm((f) => ({ ...f, teamCode: e.target.value }))}
-                placeholder="Enter Team Code (e.g. HU27-VORTEX)"
-                required
-              />
-            )}
-
             {error && <div style={{ fontSize: '0.68rem', color: '#FCA5A5' }}>{error}</div>}
+
+            <div style={{ fontSize: '0.66rem', color: '#99969A', letterSpacing: '0.06em' }}>
+              You can create a new team or join an existing team with a Team Code on the{' '}
+              <strong style={{ color: '#D8D2C5' }}>My Team</strong> page right after registration.
+            </div>
 
             <MetallicButton type="submit" disabled={busy} style={{ width: '100%' }}>
               {busy ? 'CREATING ACCOUNT...' : 'REGISTER & OPEN PARTICIPANT DASHBOARD'}
@@ -289,7 +262,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
             onClick={onBackHome}
             style={{ background: 'none', border: 'none', color: '#99969A', cursor: 'pointer', fontSize: '0.64rem', letterSpacing: '0.1em' }}
           >
-            ← BACK TO ACCESS SELECTION
+            {backLabel}
           </button>
         </div>
       </MetallicCard>

@@ -7,6 +7,8 @@ import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { QRCodeMatrix } from '../components/QRCodeMatrix';
 import { StatusIndicator } from '../components/StatusIndicator';
+import '../styles/team-ticket.css';
+import '../styles/tickets.css';
 
 export interface TeamTicketViewProps { team: TeamInfo; passes: TeamTicketMember[]; currentParticipantId?: string; paymentStatus?: 'Verified' | 'Pending' | 'Failed' | 'Rejected' | 'Refunded'; onRetryPaymentStatus?: () => void; }
 
@@ -196,7 +198,7 @@ export const TeamTicketView: React.FC<TeamTicketViewProps> = ({ team, passes, cu
             className="active-ticket"
             title="OFFICIAL HACKUTSAV'27 GATE PASS"
             subtitle={active.pass.passType}
-            icon={<IconTicket size={17} color="#E11D38" />}
+            icon={<IconTicket size={17} color="var(--hu-crimson-bright)" />}
             headerRight={<StatusIndicator label={`REGISTRATION: ${active.pass.registrationStatus}`} tone={active.pass.registrationStatus === 'Confirmed' ? 'confirmed' : 'pending'} />}
           >
             <div className="official-ticket-grid">

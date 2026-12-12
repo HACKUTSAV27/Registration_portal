@@ -31,7 +31,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
       <div style={{ width: 'min(100%, 920px)', display: 'flex', flexDirection: 'column', gap: '28px' }}>
         {/* Central Brand Header */}
         <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-          <div style={{ filter: 'drop-shadow(0 0 18px rgba(225, 29, 56, 0.5))' }}>
+          <div style={{ filter: 'drop-shadow(0 0 18px rgba(var(--hu-accent-rgb), 0.5))' }}>
             <HackUtsavLogo size={58} />
           </div>
           <div
@@ -39,7 +39,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
               fontSize: '0.66rem',
               fontWeight: 700,
               letterSpacing: '0.26em',
-              color: '#E11D38',
+              color: 'var(--hu-crimson-bright)',
             }}
           >
             SELECT AUTHORIZED ACCESS PORTAL
@@ -56,7 +56,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
             HACKUTSAV &apos;27
           </h1>
           <div style={{ fontSize: '0.72rem', color: '#99969A', letterSpacing: '0.14em' }}>
-            19 FEBRUARY 2027 · 24 HRS - 24,000/-
+            19 FEBRUARY 2027 · 24 HRS - 50,000/-
           </div>
         </div>
 
@@ -83,13 +83,13 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
                     justifyContent: 'center',
                     width: '44px',
                     height: '44px',
-                    background: 'rgba(181, 18, 42, 0.2)',
-                    border: '1px solid rgba(225, 29, 56, 0.6)',
+                    background: 'rgba(var(--hu-accent-deep-rgb), 0.2)',
+                    border: '1px solid rgba(var(--hu-accent-rgb), 0.6)',
                   }}
                 >
-                  <IconShield size={22} color="#E11D38" />
+                  <IconShield size={22} color="var(--hu-crimson-bright)" />
                 </span>
-                <span style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.18em', color: '#E11D38' }}>
+                <span style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.18em', color: 'var(--hu-crimson-bright)' }}>
                   AUTHORIZED VOLUNTEERS
                 </span>
               </div>
@@ -123,7 +123,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
               justifyContent: 'space-between',
               gap: '18px',
               background:
-                'linear-gradient(155deg, rgba(48, 0, 9, 0.56) 0%, rgba(10, 5, 7, 0.92) 70%, rgba(5, 5, 6, 0.96) 100%)',
+                'linear-gradient(155deg, rgba(var(--hu-panel-tint-rgb), 0.56) 0%, rgba(10, 5, 7, 0.92) 70%, rgba(5, 5, 6, 0.96) 100%)',
             }}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -135,7 +135,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
                     justifyContent: 'center',
                     width: '44px',
                     height: '44px',
-                    background: 'rgba(225, 29, 56, 0.22)',
+                    background: 'rgba(var(--hu-accent-rgb), 0.22)',
                     border: '1px solid rgba(216, 210, 197, 0.45)',
                   }}
                 >

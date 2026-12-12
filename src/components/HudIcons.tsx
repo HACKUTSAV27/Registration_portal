@@ -10,25 +10,25 @@ export const HackUtsavLogo: React.FC<IconProps> = ({ size = 34 }) => (
   <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
     <defs>
       <linearGradient id="huLogoCrimson" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#E11D38" />
-        <stop offset="55%" stopColor="#B5122A" />
-        <stop offset="100%" stopColor="#300009" />
+        <stop offset="0%" stopColor="var(--hu-crimson-bright, #E11D38)" />
+        <stop offset="55%" stopColor="var(--hu-crimson, #B5122A)" />
+        <stop offset="100%" stopColor="var(--hu-burgundy, #300009)" />
       </linearGradient>
       <linearGradient id="huLogoSilver" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#F3EFE8" />
-        <stop offset="100%" stopColor="#99969A" />
+        <stop offset="0%" stopColor="var(--hu-silver-highlight, #F3EFE8)" />
+        <stop offset="100%" stopColor="var(--hu-muted-silver, #99969A)" />
       </linearGradient>
     </defs>
     <polygon
       points="20,2 35,10 38,20 35,30 20,38 5,30 2,20 5,10"
-      fill="rgba(48,0,9,0.7)"
+      fill="var(--hu-burgundy-soft, rgba(48,0,9,0.7))"
       stroke="url(#huLogoCrimson)"
       strokeWidth="2"
     />
     <polygon
       points="20,7 31,13 31,27 20,33 9,27 9,13"
       fill="none"
-      stroke="rgba(216,210,197,0.3)"
+      stroke="rgba(216,210,197,0.34)"
       strokeWidth="1"
     />
     <path
@@ -37,7 +37,7 @@ export const HackUtsavLogo: React.FC<IconProps> = ({ size = 34 }) => (
       strokeWidth="2.4"
       strokeLinecap="square"
     />
-    <circle cx="20" cy="20" r="2.2" fill="#E11D38" />
+    <circle cx="20" cy="20" r="2.2" fill="var(--hu-crimson-bright, #E11D38)" />
   </svg>
 );
 

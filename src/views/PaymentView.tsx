@@ -28,7 +28,7 @@ export interface PaymentViewProps {
   payment: PaymentInfo;
   participant?: Participant;
   team?: TeamInfo;
-  ticket?: TicketInfo;
+  ticket?: TicketInfo | null;
   eventConfig?: EventConfig;
   onSubmitPayment: (payload: {
     transactionRef: string;
@@ -303,7 +303,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         featured
         title="PAYMENT & REGISTRATION STATUS"
         subtitle={`TEAM: ${activeTeamName} // ${team?.teamCode || "HACKUTSAV '27"}`}
-        icon={<IconPayment size={16} color="#E11D38" />}
+        icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={conditionMeta.statusLabel} tone={conditionMeta.tone} />}
       >
         <div
@@ -360,8 +360,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 style={{
                   marginTop: '4px',
                   padding: '9px 12px',
-                  background: 'rgba(225, 29, 56, 0.14)',
-                  border: '1px solid rgba(225, 29, 56, 0.55)',
+                  background: 'rgba(var(--hu-accent-rgb), 0.14)',
+                  border: '1px solid rgba(var(--hu-accent-rgb), 0.55)',
                   fontSize: '0.68rem',
                   color: '#FCA5A5',
                   lineHeight: 1.5,
@@ -396,7 +396,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         <MetallicCard
           title="TEAM REGISTRATION RECORD"
           subtitle={`TEAM ID: ${team?.id || serverStatus?.teamId || '—'}`}
-          icon={<IconTicket size={16} color="#E11D38" />}
+          icon={<IconTicket size={16} color="var(--hu-crimson-bright)" />}
           headerRight={
             <StatusIndicator
               label={
@@ -431,7 +431,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         <MetallicCard
           title="PAYMENT VERIFICATION STATUS"
           subtitle={activePayment.verifiedBy}
-          icon={<IconShield size={16} color="#E11D38" />}
+          icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
           headerRight={<StatusIndicator label={activePayment.status} tone={getRecordTone(activePayment.status)} />}
         >
           <div
@@ -470,7 +470,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             featured
             title="VERIFIED PAYMENT DETAILS"
             subtitle={`RECEIPT NO: ${receiptInput.receiptNumber} // LINKED TO ${activeTeamName}`}
-            icon={<IconShield size={16} color="#E11D38" />}
+            icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
             headerRight={<StatusIndicator label="PAYMENT SUCCESSFUL" tone="confirmed" />}
           >
             <div
@@ -486,7 +486,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   style={{
                     padding: '12px 14px',
                     background: 'rgba(14, 5, 8, 0.84)',
-                    border: '1px solid rgba(181, 18, 42, 0.42)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
                   }}
                 >
                   <div
@@ -528,7 +528,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   justifyContent: 'space-between',
                   gap: '16px',
                   paddingBottom: '14px',
-                  borderBottom: '1px solid rgba(181, 18, 42, 0.36)',
+                  borderBottom: '1px solid rgba(var(--hu-accent-deep-rgb), 0.36)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
@@ -540,7 +540,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     >
                       HᴀᴄᴋUᴛsᴀᴠ&apos;27
                     </div>
-                    <div style={{ fontSize: '0.62rem', color: '#E11D38', fontWeight: 700, letterSpacing: '0.16em' }}>
+                    <div style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700, letterSpacing: '0.16em' }}>
                       PAYMENT E-RECEIPT // OFFICIAL RECORD
                     </div>
                     <div style={{ fontSize: '0.62rem', color: '#99969A', marginTop: '3px' }}>
@@ -572,7 +572,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 }}
               >
                 <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ fontSize: '0.6rem', fontWeight: 700, color: '#E11D38', letterSpacing: '0.16em' }}>
+                  <div style={{ fontSize: '0.6rem', fontWeight: 700, color: 'var(--hu-crimson-bright)', letterSpacing: '0.16em' }}>
                     VERIFICATION AUTHORITY &amp; RECORD
                   </div>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#F3EFE8' }}>
@@ -626,7 +626,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             featured
             title="UPI PAYMENT DESK"
             subtitle="PAY TEAM REGISTRATION FEE & LOG UTR"
-            icon={<IconPayment size={16} color="#E11D38" />}
+            icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
           >
             <div
               style={{
@@ -651,7 +651,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   style={{
                     padding: '12px',
                     background: 'rgba(10, 6, 8, 0.78)',
-                    border: '1px solid rgba(181, 18, 42, 0.42)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
                   }}
                 >
                   <div style={{ fontSize: '0.56rem', color: '#99969A', letterSpacing: '0.14em' }}>
@@ -684,7 +684,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                         fontWeight: 700,
                         letterSpacing: '0.12em',
                         textTransform: 'uppercase',
-                        background: 'linear-gradient(135deg, #E11D38 0%, #B5122A 54%, #520410 100%)',
+                        background: 'linear-gradient(135deg, var(--hu-crimson-bright) 0%, var(--hu-crimson) 54%, #520410 100%)',
                         color: '#F3EFE8',
                         border: '1px solid rgba(216, 210, 197, 0.35)',
                         clipPath:
@@ -707,7 +707,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
           <MetallicCard
             title="SUBMIT PAYMENT VERIFICATION DETAILS"
             subtitle="LINK TRANSACTION & UTR TO YOUR TEAM RECORD"
-            icon={<IconShield size={16} color="#E11D38" />}
+            icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
           >
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
@@ -799,8 +799,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   role="status"
                   style={{
                     padding: '10px 12px',
-                    background: message.isError ? 'rgba(225, 29, 56, 0.14)' : 'rgba(48, 0, 9, 0.55)',
-                    border: `1px solid ${message.isError ? 'rgba(225, 29, 56, 0.65)' : 'rgba(216, 210, 197, 0.35)'}`,
+                    background: message.isError ? 'rgba(var(--hu-accent-rgb), 0.14)' : 'rgba(var(--hu-panel-tint-rgb), 0.55)',
+                    border: `1px solid ${message.isError ? 'rgba(var(--hu-accent-rgb), 0.65)' : 'rgba(216, 210, 197, 0.35)'}`,
                     fontSize: '0.66rem',
                     color: message.isError ? '#FCA5A5' : '#D8D2C5',
                     letterSpacing: '0.09em',
@@ -819,7 +819,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       <MetallicCard
         title="TEAM PAYMENT TRANSACTION HISTORY"
         subtitle={`RECORDS SCOPED TO ${activeTeamName}`}
-        icon={<IconCalendar size={16} color="#E11D38" />}
+        icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
       >
         {activePayment.history.length === 0 ? (
           <div

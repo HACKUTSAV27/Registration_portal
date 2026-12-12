@@ -17,6 +17,7 @@ import {
 } from '../../components/HudIcons';
 import { MetallicButton } from '../../components/MetallicButton';
 import { MetallicCard } from '../../components/MetallicCard';
+import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { api } from '../../services/api';
 import type {
   AdminDashboardPayload,
@@ -36,9 +37,14 @@ import { AdminTimerControlView } from './AdminTimerControlView';
 export interface AdminPortalProps {
   currentPath: string;
   onNavigateRoute: (path: string) => void;
+  onLogout?: () => void;
 }
 
-export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigateRoute }) => {
+export const AdminPortal: React.FC<AdminPortalProps> = ({
+  currentPath,
+  onNavigateRoute,
+  onLogout,
+}) => {
   const [data, setData] = useState<AdminDashboardPayload | null>(null);
   const [authAdmin, setAuthAdmin] = useState<AdminProfile | null>(null);
   const [mustChangePassword, setMustChangePassword] = useState(false);
@@ -68,9 +74,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
         const dash = await api.getAdminDashboard();
         setData(dash);
         setClockSkewMs(dash.eventTimer.serverTimeMs - Date.now());
-        if (currentPath === '/admin/login') {
-          onNavigateRoute('/admin');
-        }
+      }
+      if (currentPath === '/admin/login') {
+        onNavigateRoute('/admin');
       }
     } catch {
       setAuthAdmin(null);
@@ -82,7 +88,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
 
   useEffect(() => {
     void loadAdminSession();
+  }, []);
 
+  useEffect(() => {
+    if (!authAdmin || mustChangePassword) return;
     const events = new EventSource('/api/events');
     events.addEventListener('timer', (evt) => {
       try {
@@ -106,7 +115,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
     });
 
     return () => events.close();
-  }, []);
+  }, [authAdmin, mustChangePassword]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,8 +130,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
         const dash = await api.getAdminDashboard();
         setData(dash);
         setClockSkewMs(dash.eventTimer.serverTimeMs - Date.now());
-        onNavigateRoute('/admin');
       }
+      onNavigateRoute('/admin');
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -158,7 +167,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
     setAuthAdmin(null);
     setData(null);
     setMustChangePassword(false);
-    onNavigateRoute('/admin/login');
+    if (onLogout) {
+      onLogout();
+    } else {
+      onNavigateRoute('/');
+    }
   };
 
   if (loading) {
@@ -178,16 +191,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
   }
 
   // Dedicated /admin/login Gate
-  if (!authAdmin || currentPath === '/admin/login') {
+  if (!authAdmin) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+          <ThemeToggleButton compact />
+        </div>
         <MetallicCard featured style={{ maxWidth: '440px', width: '100%', padding: '28px 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', textAlign: 'center', marginBottom: '20px' }}>
             <HackUtsavLogo size={48} />
             <div className="hu-metallic-text" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.16em' }}>
               HACKUTSAV ADMIN
             </div>
-            <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
+            <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
               EVENT MANAGEMENT COMMAND CENTER
             </div>
           </div>
@@ -240,11 +256,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
   if (mustChangePassword || !data) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+          <ThemeToggleButton compact />
+        </div>
         <MetallicCard
           featured
           title="MANDATORY INITIAL PASSWORD CHANGE"
           subtitle="SECURITY POLICY: UPDATE BOOTSTRAP PASSWORD BEFORE ACCESSING ADMIN DASHBOARD"
-          icon={<IconShield size={18} color="#E11D38" />}
+          icon={<IconShield size={18} color="var(--hu-crimson-bright)" />}
           style={{ maxWidth: '480px', width: '100%' }}
         >
           <form onSubmit={handleForcedPasswordChange} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -370,6 +389,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
             const next = await api.updateAdminParticipant(id, payload);
             setData(next);
           }}
+          onDeleteParticipant={async (id) => {
+            const next = await api.deleteAdminParticipant(id);
+            setData(next);
+          }}
         />
       )}
 
@@ -458,6 +481,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ currentPath, onNavigat
           onUpdateVolunteer={async (id, payload) => {
             const res = await api.updateVolunteer(id, payload);
             setData((prev) => (prev ? { ...prev, volunteers: res.volunteers } : prev));
+          }}
+          onDeleteVolunteer={async (id) => {
+            const res = await api.deleteVolunteer(id);
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    volunteers: res.volunteers,
+                    stats: { ...prev.stats, totalVolunteers: res.volunteers.length },
+                  }
+                : prev
+            );
           }}
         />
       )}

@@ -19,7 +19,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ schedule, onToggleBo
       featured
       title="EVENT SCHEDULE"
       subtitle="24-HOUR HACKATHON MISSION TIMELINE // 19–20 FEBRUARY 2027"
-      icon={<IconCalendar size={17} color="#E11D38" />}
+      icon={<IconCalendar size={17} color="var(--hu-crimson-bright)" />}
       headerRight={
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {(['ALL', 'DAY 01', 'DAY 02'] as const).map((tab) => (
@@ -44,7 +44,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ schedule, onToggleBo
             top: '8px',
             bottom: '8px',
             width: '2px',
-            background: 'linear-gradient(180deg, #E11D38 0%, rgba(181, 18, 42, 0.2) 100%)',
+            background: 'linear-gradient(180deg, var(--hu-crimson-bright) 0%, rgba(var(--hu-accent-deep-rgb), 0.2) 100%)',
           }}
         />
 
@@ -54,10 +54,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ schedule, onToggleBo
             style={{
               position: 'relative',
               padding: '15px 18px',
-              background: item.progress === 'next' ? 'rgba(48, 0, 9, 0.5)' : 'rgba(9, 6, 8, 0.72)',
+              background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'rgba(9, 6, 8, 0.72)',
               border:
                 item.progress === 'next'
-                  ? '1px solid rgba(225, 29, 56, 0.65)'
+                  ? '1px solid rgba(var(--hu-accent-rgb), 0.65)'
                   : '1px solid rgba(153, 150, 154, 0.2)',
             }}
           >
@@ -70,15 +70,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ schedule, onToggleBo
                 width: '11px',
                 height: '11px',
                 borderRadius: '50%',
-                background: item.progress === 'next' ? '#E11D38' : '#300009',
-                border: '2px solid #E11D38',
-                boxShadow: item.progress === 'next' ? '0 0 12px #E11D38' : 'none',
+                background: item.progress === 'next' ? 'var(--hu-crimson-bright)' : 'var(--hu-burgundy)',
+                border: '2px solid var(--hu-crimson-bright)',
+                boxShadow: item.progress === 'next' ? '0 0 12px var(--hu-crimson-bright)' : 'none',
               }}
             />
 
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '10px', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <span className="hu-tabular" style={{ fontSize: '0.68rem', fontWeight: 700, color: '#E11D38', letterSpacing: '0.12em' }}>
+                <span className="hu-tabular" style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--hu-crimson-bright)', letterSpacing: '0.12em' }}>
                   {item.day} // {item.dateLabel} // {item.time}
                 </span>
                 <span

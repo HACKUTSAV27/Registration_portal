@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '../context/ThemeContext';
 import type { Announcement } from '../types/dashboard';
 import { IconClose, IconAnnouncements } from './HudIcons';
 import { MetallicButton } from './MetallicButton';
@@ -20,7 +21,9 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   onMarkAllRead,
   onViewAll,
 }) => {
+  const { isLight } = useTheme();
   if (!open) return null;
+  const accent = isLight ? '#38BDF8' : '#E11D38';
 
   const unreadCount = announcements.filter((a) => !a.read).length;
 
@@ -28,6 +31,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
     <div
       role="dialog"
       aria-label="Notifications"
+      className="hu-notif-panel"
       style={{
         position: 'fixed',
         top: '76px',
@@ -53,7 +57,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <IconAnnouncements size={17} color="#E11D38" />
+          <IconAnnouncements size={17} color={accent} />
           <span style={{ fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', color: '#D8D2C5' }}>
             COMMAND ALERTS ({unreadCount})
           </span>
@@ -66,7 +70,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#E11D38',
+                color: accent,
                 fontSize: '0.62rem',
                 fontWeight: 600,
                 letterSpacing: '0.1em',
@@ -103,9 +107,17 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
             onClick={() => !item.read && onMarkRead(item.id)}
             style={{
               padding: '12px',
-              background: item.read ? 'rgba(10, 7, 9, 0.7)' : 'rgba(48, 0, 9, 0.45)',
+              background: item.read
+                ? isLight
+                  ? 'rgba(34, 41, 54, 0.72)'
+                  : 'rgba(10, 7, 9, 0.7)'
+                : isLight
+                ? 'rgba(14, 165, 233, 0.18)'
+                : 'rgba(48, 0, 9, 0.45)',
               border: item.read
                 ? '1px solid rgba(153, 150, 154, 0.2)'
+                : isLight
+                ? '1px solid rgba(56, 189, 248, 0.55)'
                 : '1px solid rgba(225, 29, 56, 0.55)',
               cursor: item.read ? 'default' : 'pointer',
               transition: 'border-color 180ms ease, background 180ms ease',
@@ -117,7 +129,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
                   fontSize: '0.6rem',
                   fontWeight: 700,
                   letterSpacing: '0.14em',
-                  color: item.priority === 'critical' ? '#E11D38' : '#99969A',
+                  color: item.priority === 'critical' ? accent : '#99969A',
                 }}
               >
                 {item.category}
@@ -140,9 +152,9 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
                     width: '6px',
                     height: '6px',
                     borderRadius: '50%',
-                    background: '#E11D38',
+                    background: accent,
                     marginRight: '7px',
-                    boxShadow: '0 0 8px #E11D38',
+                    boxShadow: `0 0 8px ${accent}`,
                   }}
                 />
               )}

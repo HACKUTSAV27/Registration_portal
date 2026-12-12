@@ -1,7 +1,17 @@
 export type RegistrationStatus = 'Confirmed' | 'Pending';
 export type PaymentStatus = 'Verified' | 'Pending' | 'Rejected';
 
-export type UserRole = 'participant' | 'volunteer' | 'admin';
+export type UserRole = 'participant' | 'volunteer' | 'admin' | 'gateway';
+export type PortalLoginRole = 'participant' | 'volunteer';
+
+export interface GatewayAccountInfo {
+  id: string;
+  email: string;
+  name?: string;
+  provider?: 'local' | 'google';
+  role?: UserRole;
+  landingOnly?: boolean;
+}
 
 export type NavSection =
   | 'dashboard'
@@ -10,9 +20,9 @@ export type NavSection =
   | 'ticket'
   | 'payment'
   | 'schedule'
-  | 'food'
   | 'announcements'
-  | 'contact';
+  | 'contact'
+  | 'about';
 
 export type VolunteerNavSection = 'dashboard' | 'profile' | 'schedule';
 
@@ -41,8 +51,6 @@ export interface Participant {
   github: string;
   linkedin: string;
   portfolio: string;
-  tShirtSize: 'S' | 'M' | 'L' | 'XL' | 'XXL';
-  dietaryPreference: 'Veg' | 'Non-Veg' | 'Vegan' | 'Jain';
   skills: string[];
   avatarUrl: string;
   hasCustomAvatar?: boolean;
@@ -66,6 +74,25 @@ export interface TeamMember {
   bio?: string;
 }
 
+export interface PendingJoinRequest {
+  requestId: number;
+  participantId: string;
+  name: string;
+  email: string;
+  college: string;
+  branch: string;
+  avatarUrl: string;
+  requestedAt: string;
+}
+
+export interface MyPendingTeamJoin {
+  teamId: string;
+  teamCode: string;
+  teamName: string;
+  domain: string;
+  requestedAt: string;
+}
+
 export interface TeamInfo {
   id: string;
   teamCode: string;
@@ -78,6 +105,8 @@ export interface TeamInfo {
   tableNumber: string;
   mentorAssigned: string;
   members: TeamMember[];
+  pendingJoinRequests?: PendingJoinRequest[];
+  myPendingJoin?: MyPendingTeamJoin | null;
 }
 
 export interface TicketInfo {
@@ -243,6 +272,7 @@ export interface VolunteerProfile {
   hasCustomAvatar?: boolean;
   active: boolean;
   createdAt: string;
+  lastLoginAt?: string | null;
 }
 
 export interface AdminTeamRecord {
@@ -287,6 +317,7 @@ export interface AdminParticipantRecord {
   registrationStatus: RegistrationStatus;
   paymentStatus: 'Verified' | 'Pending' | 'Failed' | 'Rejected' | 'Refunded';
   checkInStatus: 'Not Checked In' | 'Pre-Verified' | 'Checked In';
+  lastLoginAt?: string | null;
 }
 
 export interface AdminPaymentRecord {
@@ -397,7 +428,7 @@ export interface DashboardPayload {
   eventTimer?: SharedEventTimer;
   participant: Participant;
   team: TeamInfo;
-  ticket: TicketInfo;
+  ticket: TicketInfo | null;
   payment: PaymentInfo;
   schedule: ScheduleItem[];
   foodSchedule: FoodItem[];

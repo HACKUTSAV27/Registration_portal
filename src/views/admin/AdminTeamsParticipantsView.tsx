@@ -52,7 +52,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <MetallicCard featured title="REGISTERED TEAMS" subtitle={`${filtered.length} OF ${teams.length} TEAMS`} icon={<IconTeam size={17} color="#E11D38" />}>
+      <MetallicCard featured title="REGISTERED TEAMS" subtitle={`${filtered.length} OF ${teams.length} TEAMS`} icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}>
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
             className="hu-input"
@@ -93,12 +93,12 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
                 style={{
                   padding: '15px',
                   background: 'rgba(9,6,8,0.75)',
-                  border: '1px solid rgba(181,18,42,0.34)',
+                  border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)',
                   cursor: 'pointer',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <span className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38', fontWeight: 700 }}>
+                  <span className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                     {team.id} // {team.teamCode}
                   </span>
                   <div style={{ display: 'flex', gap: '6px' }}>
@@ -144,13 +144,13 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <div className="hu-metallic-text" style={{ fontSize: '1.18rem', fontWeight: 800 }}>{selected.name}</div>
-                <div style={{ fontSize: '0.64rem', color: '#E11D38' }}>{selected.id} // {selected.teamCode} // {selected.domain}</div>
+                <div style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)' }}>{selected.id} // {selected.teamCode} // {selected.domain}</div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close team detail"
-                style={{ background: 'rgba(181,18,42,0.18)', border: '1px solid #B5122A', color: '#D8D2C5', width: '32px', height: '32px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                style={{ background: 'rgba(var(--hu-accent-deep-rgb),0.18)', border: '1px solid var(--hu-crimson)', color: '#D8D2C5', width: '32px', height: '32px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
               >
                 <IconClose size={14} />
               </button>
@@ -171,7 +171,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
                         e.currentTarget.src = buildDefaultAvatarUrl(m.name, m.isLeader);
                       }}
                       className="hu-avatar-frame"
-                      style={{ width: '42px', height: '42px', border: '1.5px solid #E11D38' }}
+                      style={{ width: '42px', height: '42px', border: '1.5px solid var(--hu-crimson-bright)' }}
                     />
                     <div>
                       <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#D8D2C5' }}>{m.name}</div>
@@ -226,16 +226,25 @@ export interface AdminParticipantsViewProps {
     id: string,
     payload: { status?: 'Confirmed' | 'Pending'; checkInStatus?: 'Not Checked In' | 'Pre-Verified' | 'Checked In' }
   ) => Promise<void>;
+  onDeleteParticipant: (id: string) => Promise<void>;
 }
 
 export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
   participants,
   onUpdateParticipant,
+  onDeleteParticipant,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'name' | 'id' | 'team'>('id');
   const [selected, setSelected] = useState<AdminParticipantRecord | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+
+  const checkedInCount = participants.filter((p) => p.checkInStatus === 'Checked In').length;
+  const verifiedPayCount = participants.filter((p) => p.paymentStatus === 'Verified').length;
+  const unassignedCount = participants.filter((p) => p.teamId === 'UNASSIGNED').length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -259,7 +268,12 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <MetallicCard featured title="REGISTERED PARTICIPANTS" subtitle={`${filtered.length} PARTICIPANTS`} icon={<IconUsers size={17} color="#E11D38" />}>
+      <MetallicCard
+        featured
+        title="PARTICIPANT MONITORING & CONTROL"
+        subtitle={`${filtered.length} SHOWN // ${participants.length} TOTAL // ${checkedInCount} CHECKED IN // ${verifiedPayCount} PAID // ${unassignedCount} UNASSIGNED`}
+        icon={<IconUsers size={17} color="var(--hu-crimson-bright)" />}
+      >
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
             className="hu-input"
@@ -291,7 +305,7 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
                 gap: '12px',
                 padding: '12px 14px',
                 background: 'rgba(9,6,8,0.74)',
-                border: '1px solid rgba(181,18,42,0.3)',
+                border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)',
                 cursor: 'pointer',
               }}
             >
@@ -303,11 +317,11 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
                     e.currentTarget.src = buildDefaultAvatarUrl(p.name, true);
                   }}
                   className="hu-avatar-frame"
-                  style={{ width: '48px', height: '48px', border: '1.5px solid #E11D38', flexShrink: 0 }}
+                  style={{ width: '48px', height: '48px', border: '1.5px solid var(--hu-crimson-bright)', flexShrink: 0 }}
                 />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#D8D2C5' }}>{p.name}</div>
-                  <div className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38' }}>{p.id} // {p.teamName}</div>
+                  <div className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)' }}>{p.id} // {p.teamName}</div>
                   <div style={{ fontSize: '0.6rem', color: '#99969A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {p.email} · {p.phone}
                   </div>
@@ -331,17 +345,17 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
           <div className="hu-card hu-card--featured" style={{ width: 'min(100%, 480px)', padding: '22px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <img src={selected.avatarUrl} alt={selected.name} className="hu-avatar-frame" style={{ width: '58px', height: '58px', border: '2px solid #E11D38' }} />
+                <img src={selected.avatarUrl} alt={selected.name} className="hu-avatar-frame" style={{ width: '58px', height: '58px', border: '2px solid var(--hu-crimson-bright)' }} />
                 <div>
                   <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800 }}>{selected.name}</div>
-                  <div style={{ fontSize: '0.64rem', color: '#E11D38' }}>{selected.id} // {selected.teamName} ({selected.teamId})</div>
+                  <div style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)' }}>{selected.id} // {selected.teamName} ({selected.teamId})</div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close participant detail"
-                style={{ background: 'rgba(181,18,42,0.18)', border: '1px solid #B5122A', color: '#D8D2C5', width: '30px', height: '30px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                style={{ background: 'rgba(var(--hu-accent-deep-rgb),0.18)', border: '1px solid var(--hu-crimson)', color: '#D8D2C5', width: '30px', height: '30px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
               >
                 <IconClose size={14} />
               </button>
@@ -351,7 +365,18 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
               <div>PHONE: {selected.phone}</div>
               <div>COLLEGE: {selected.college} ({selected.branch})</div>
               <div>CHECK-IN: {selected.checkInStatus}</div>
+              <div>
+                LAST LOGIN:{' '}
+                {selected.lastLoginAt
+                  ? new Date(selected.lastLoginAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'
+                  : 'Never signed in'}
+              </div>
             </div>
+            {actionErr && (
+              <div style={{ marginTop: '8px', fontSize: '0.68rem', color: '#FCA5A5' }}>
+                {actionErr}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
               <MetallicButton
                 size="sm"
@@ -362,7 +387,54 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
               >
                 MARK CHECKED IN
               </MetallicButton>
-              <MetallicButton size="sm" variant="ghost" onClick={() => setSelected(null)}>
+              {confirmRemoveId === selected.id ? (
+                <>
+                  <MetallicButton
+                    size="sm"
+                    disabled={removingId === selected.id}
+                    onClick={async () => {
+                      setRemovingId(selected.id);
+                      setActionErr(null);
+                      try {
+                        await onDeleteParticipant(selected.id);
+                        setConfirmRemoveId(null);
+                        setSelected(null);
+                      } catch (err) {
+                        setActionErr(err instanceof Error ? err.message : 'Unable to remove participant');
+                      } finally {
+                        setRemovingId(null);
+                      }
+                    }}
+                  >
+                    {removingId === selected.id ? 'REMOVING...' : 'CONFIRM REMOVE'}
+                  </MetallicButton>
+                  <MetallicButton
+                    size="sm"
+                    variant="ghost"
+                    disabled={removingId === selected.id}
+                    onClick={() => setConfirmRemoveId(null)}
+                  >
+                    CANCEL
+                  </MetallicButton>
+                </>
+              ) : (
+                <MetallicButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setConfirmRemoveId(selected.id)}
+                >
+                  REMOVE PARTICIPANT
+                </MetallicButton>
+              )}
+              <MetallicButton
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setConfirmRemoveId(null);
+                  setActionErr(null);
+                  setSelected(null);
+                }}
+              >
                 CLOSE
               </MetallicButton>
             </div>

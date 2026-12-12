@@ -4,17 +4,23 @@ import type {
   Announcement,
   ContactTicket,
   DashboardPayload,
+  EventConfig,
   FoodItem,
+  GatewayAccountInfo,
+  OrganizerContact,
   Participant,
   ParticipantRequest,
   PaymentInfo,
   PaymentStatusPayload,
+  PortalLoginRole,
   ScheduleItem,
   SharedEventTimer,
   TeamInfo,
+  UserRole,
   VolunteerDashboardPayload,
   VolunteerProfile,
 } from '../types/dashboard';
+import type { TeamTicketData } from '../types/tickets';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -54,7 +60,7 @@ export interface RegisterParticipantPayload {
   branch: string;
   year: string;
   role: string;
-  teamMode: 'create' | 'join';
+  teamMode?: 'create' | 'join';
   teamName?: string;
   domain?: string;
   projectName?: string;
@@ -62,19 +68,88 @@ export interface RegisterParticipantPayload {
 }
 
 export interface SessionStatus {
+  gateway: boolean;
   participant: boolean;
   volunteer: boolean;
   admin: boolean;
   adminMustChangePassword: boolean;
 }
 
+export interface GatewayConfigResponse {
+  googleClientId: string;
+  googleEnabled: boolean;
+}
+
+export interface GatewayAuthResponse {
+  authenticated: boolean;
+  role?: UserRole;
+  redirectTo?: string;
+  landingOnly?: boolean;
+  account: GatewayAccountInfo | null;
+}
+
+export interface PublicHomePayload {
+  eventConfig: EventConfig;
+  eventTimer: SharedEventTimer;
+  feePerTeam: number;
+  organizers: OrganizerContact[];
+  schedule: ScheduleItem[];
+}
+
 export const api = {
+  // ---------------- PUBLIC LANDING / HOME ----------------
+  getPublicHome: () => request<PublicHomePayload>('/api/event/home'),
+
+  // ---------------- PORTAL ENTRY GATEWAY ----------------
+  getGatewayConfig: () => request<GatewayConfigResponse>('/api/gateway/config'),
+
+  getGatewaySession: () => request<GatewayAuthResponse>('/api/gateway/session'),
+
+  gatewaySignup: (payload: {
+    email: string;
+    password: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayLogin: (payload: {
+    email: string;
+    password: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayGoogleAuth: (payload: {
+    credential: string;
+    acceptedTerms: boolean;
+    portalRole?: PortalLoginRole;
+  }) =>
+    request<GatewayAuthResponse>('/api/gateway/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  gatewayLogout: () =>
+    request<{ authenticated: boolean }>('/api/gateway/logout', {
+      method: 'POST',
+    }),
+
   // ---------------- SHARED SESSION & TIMER ----------------
   getSession: () => request<SessionStatus>('/api/session'),
 
   getTimer: () => request<SharedEventTimer>('/api/timer'),
 
   getDashboard: () => request<DashboardPayload>('/api/dashboard'),
+
+  getTeamTickets: () => request<TeamTicketData>('/api/tickets/team'),
 
   updateParticipant: (payload: Partial<Participant>) =>
     request<{ participant: Participant; team: TeamInfo }>('/api/participant', {
@@ -109,17 +184,49 @@ export const api = {
       method: 'DELETE',
     }),
 
+  createTeam: (payload: {
+    name: string;
+    domain?: string;
+    projectName?: string;
+    projectSummary?: string;
+    repoUrl?: string;
+  }) =>
+    request<{ team: TeamInfo }>('/api/team/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  joinTeam: (payload: { teamCode: string }) =>
+    request<{ pendingApproval?: boolean; team: TeamInfo }>('/api/team/join', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  cancelJoinRequest: () =>
+    request<{ team: TeamInfo }>('/api/team/join-request', {
+      method: 'DELETE',
+    }),
+
+  approveJoinRequest: (requestId: number) =>
+    request<{ team: TeamInfo }>(`/api/team/requests/${requestId}/approve`, {
+      method: 'POST',
+    }),
+
+  rejectJoinRequest: (requestId: number) =>
+    request<{ team: TeamInfo }>(`/api/team/requests/${requestId}/reject`, {
+      method: 'POST',
+    }),
+
+  removeTeamMember: (memberId: string) =>
+    request<{ team: TeamInfo }>(`/api/team/members/${encodeURIComponent(memberId)}`, {
+      method: 'DELETE',
+    }),
+
   updateTeam: (
     payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
   ) =>
     request<{ team: TeamInfo }>('/api/team', {
       method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
-
-  addTeamMember: (payload: { name: string; role: string; email: string }) =>
-    request<{ team: TeamInfo }>('/api/team/members', {
-      method: 'POST',
       body: JSON.stringify(payload),
     }),
 
@@ -312,6 +419,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteAdminParticipant: (id: string) =>
+    request<AdminDashboardPayload>(`/api/admin/participants/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
   updateAdminPayment: (id: string, payload: { status: string; evidenceNote: string }) =>
     request<AdminDashboardPayload>(`/api/admin/payments/${id}`, {
       method: 'PATCH',
@@ -388,10 +500,17 @@ export const api = {
 
   updateVolunteer: (
     id: string,
-    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>>
+    payload: Partial<Pick<VolunteerProfile, 'name' | 'role' | 'email' | 'phone' | 'responsibilities' | 'shift' | 'zone' | 'active'>> & {
+      action?: 'promote' | 'demote';
+    }
   ) =>
     request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+
+  deleteVolunteer: (id: string) =>
+    request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     }),
 };

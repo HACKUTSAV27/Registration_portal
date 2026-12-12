@@ -44,7 +44,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
 
@@ -68,15 +68,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   fontSize: '0.64rem',
                   fontWeight: 700,
                   letterSpacing: '0.2em',
-                  color: '#E11D38',
+                  color: 'var(--hu-crimson-bright)',
                 }}
               >
                 <span
                   style={{
                     width: '8px',
                     height: '8px',
-                    background: '#E11D38',
-                    boxShadow: '0 0 10px #E11D38',
+                    background: 'var(--hu-crimson-bright)',
+                    boxShadow: '0 0 10px var(--hu-crimson-bright)',
                   }}
                 />
                 PARTICIPANT DASHBOARD
@@ -122,6 +122,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 style={{
                   display: 'flex',
                   flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                   gap: '10px',
                   marginTop: '8px',
                   fontSize: '0.66rem',
@@ -129,9 +131,29 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   letterSpacing: '0.1em',
                 }}
               >
-                <span>ID: <strong style={{ color: '#D8D2C5' }} className="hu-tabular">{participant.id}</strong></span>
-                <span>//</span>
-                <span>TEAM: <strong style={{ color: '#D8D2C5' }}>{team.name}</strong></span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  <span>ID: <strong style={{ color: '#D8D2C5' }} className="hu-tabular">{participant.id}</strong></span>
+                  <span>//</span>
+                  <span>TEAM: <strong style={{ color: '#D8D2C5' }}>{team.name}</strong></span>
+                </div>
+                <a
+                  href="/about"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('about');
+                  }}
+                  style={{
+                    color: 'var(--hu-crimson-bright)',
+                    fontSize: '0.64rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.14em',
+                    textDecoration: 'none',
+                    borderBottom: '1px solid rgba(var(--hu-accent-rgb), 0.55)',
+                    paddingBottom: '2px',
+                  }}
+                >
+                  ABOUT HACKUTSAV →
+                </a>
               </div>
             </div>
           </MetallicCard>
@@ -141,7 +163,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <MetallicCard
               interactive
               title="REGISTRATION"
-              icon={<IconTicket size={15} color="#E11D38" />}
+              icon={<IconTicket size={15} color="var(--hu-crimson-bright)" />}
               style={{ padding: '15px 16px' }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -150,7 +172,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   tone={mapRegistrationTone(payment.registrationStatus)}
                 />
                 <div style={{ fontSize: '0.64rem', color: '#99969A', letterSpacing: '0.08em' }}>
-                  {ticket.seatZone}
+                  {ticket?.seatZone || team.tableNumber}
                 </div>
               </div>
             </MetallicCard>
@@ -158,7 +180,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <MetallicCard
               interactive
               title="PAYMENT"
-              icon={<IconPayment size={15} color="#E11D38" />}
+              icon={<IconPayment size={15} color="var(--hu-crimson-bright)" />}
               style={{ padding: '15px 16px' }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -177,11 +199,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         </div>
 
-        {/* Centerpiece: Signature Clockwise Mouse-Proximity Circular Countdown embedded in background */}
+        {/* Centerpiece: Server-Synced Shared Event Timer inside AnimatedMotionCircle */}
         <div className="hu-hero-center hu-countdown-stage">
           <AnimatedMotionCircle
+            mode={eventTimer ? 'eventTimer' : 'registration'}
+            eventTimer={eventTimer}
+            clockSkewMs={clockSkewMs}
             registrationOpenISO={eventConfig.registrationOpenISO}
             registrationCloseISO={eventConfig.registrationCloseISO}
+            headingText="HACKUTSAV '27"
           />
         </div>
 
@@ -190,7 +216,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             interactive
             title="REGISTRATION WINDOW"
-            icon={<IconCalendar size={16} color="#E11D38" />}
+            icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
             style={{ padding: '16px 18px' }}
           >
             <div
@@ -211,7 +237,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             interactive
             title="HACKATHON DATE"
-            icon={<IconCalendar size={16} color="#E11D38" />}
+            icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
             style={{ padding: '16px 18px' }}
           >
             <div
@@ -246,7 +272,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     fontSize: '0.62rem',
                     fontWeight: 700,
                     letterSpacing: '0.18em',
-                    color: '#E11D38',
+                    color: 'var(--hu-crimson-bright)',
                     marginBottom: '6px',
                   }}
                 >
@@ -260,7 +286,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     letterSpacing: '0.09em',
                   }}
                 >
-                  24 HRS - 24,000/-
+                  {eventConfig?.prizeHighlight || '24 HRS - 50,000/-'}
                 </div>
               </div>
               <div
@@ -269,13 +295,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   height: '44px',
                   display: 'grid',
                   placeItems: 'center',
-                  background: 'rgba(225, 29, 56, 0.16)',
-                  border: '1px solid rgba(225, 29, 56, 0.65)',
-                  boxShadow: '0 0 18px rgba(225, 29, 56, 0.35)',
+                  background: 'rgba(var(--hu-accent-rgb), 0.16)',
+                  border: '1px solid rgba(var(--hu-accent-rgb), 0.65)',
+                  boxShadow: '0 0 18px rgba(var(--hu-accent-rgb), 0.35)',
                   flexShrink: 0,
                 }}
               >
-                <IconLightning size={24} color="#E11D38" />
+                <IconLightning size={24} color="var(--hu-crimson-bright)" />
               </div>
             </div>
           </MetallicCard>
@@ -319,7 +345,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             title="MY TEAM"
             subtitle={team.teamCode}
-            icon={<IconTeam size={16} color="#E11D38" />}
+            icon={<IconTeam size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
               <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('team')}>
                 MANAGE
@@ -353,7 +379,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <div style={{ fontSize: '0.6rem', color: '#99969A', letterSpacing: '0.14em' }}>
                   PROJECT NAME
                 </div>
-                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#E11D38', marginTop: '3px' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--hu-crimson-bright)', marginTop: '3px' }}>
                   {team.projectName}
                 </div>
               </div>
@@ -374,57 +400,114 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   {team.members.length} / {team.maxMembers} CONFIRMED
                 </span>
               </div>
+              {(team.pendingJoinRequests?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('team')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '9px 11px',
+                    background: 'rgba(var(--hu-accent-deep-rgb), 0.22)',
+                    border: '1px solid rgba(var(--hu-accent-rgb), 0.55)',
+                    color: '#FECACA',
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {team.pendingJoinRequests!.length} JOIN REQUEST(S) AWAITING APPROVAL →
+                </button>
+              )}
+              {team.myPendingJoin && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    background: 'rgba(var(--hu-panel-tint-rgb), 0.4)',
+                    border: '1px solid rgba(var(--hu-accent-rgb), 0.4)',
+                    fontSize: '0.64rem',
+                    color: '#D8D2C5',
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  JOIN PENDING: <strong>{team.myPendingJoin.teamName}</strong> ({team.myPendingJoin.teamCode})
+                </div>
+              )}
             </div>
           </MetallicCard>
         </div>
 
-        {/* My Ticket Card with Real Scannable QR Code */}
+        {/* My Ticket Card with Real Scannable QR Code (Gated behind payment verification) */}
         <div className="hu-col-4">
           <MetallicCard
             title="MY TICKET"
-            subtitle={ticket.ticketCode}
-            icon={<IconTicket size={16} color="#E11D38" />}
+            subtitle={ticket ? ticket.ticketCode : 'PAYMENT VERIFICATION REQUIRED'}
+            icon={<IconTicket size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
-              <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('ticket')}>
-                FULL PASS
-              </MetallicButton>
+              ticket ? (
+                <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('ticket')}>
+                  FULL PASS
+                </MetallicButton>
+              ) : (
+                <StatusIndicator compact label="LOCKED" tone="pending" />
+              )
             }
             style={{ height: '100%' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <QRCodeMatrix value={ticket.qrPayload} size={116} />
+            {ticket ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <QRCodeMatrix value={ticket.qrPayload} size={116} />
 
-              <div style={{ flex: 1, minWidth: '140px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div>
-                  <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    PARTICIPANT ID
+                <div style={{ flex: 1, minWidth: '140px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                      PARTICIPANT ID
+                    </div>
+                    <div
+                      className="hu-tabular"
+                      style={{ fontSize: '0.9rem', fontWeight: 800, color: '#D8D2C5', marginTop: '2px' }}
+                    >
+                      {ticket.participantId}
+                    </div>
                   </div>
-                  <div
-                    className="hu-tabular"
-                    style={{ fontSize: '0.9rem', fontWeight: 800, color: '#D8D2C5', marginTop: '2px' }}
-                  >
-                    {ticket.participantId}
-                  </div>
-                </div>
 
-                <div>
-                  <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    STATUS
+                  <div>
+                    <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                      STATUS
+                    </div>
+                    <div style={{ marginTop: '4px' }}>
+                      <StatusIndicator
+                        compact
+                        label={ticket.registrationStatus}
+                        tone={mapRegistrationTone(ticket.registrationStatus)}
+                      />
+                    </div>
                   </div>
-                  <div style={{ marginTop: '4px' }}>
-                    <StatusIndicator
-                      compact
-                      label={ticket.registrationStatus}
-                      tone={mapRegistrationTone(ticket.registrationStatus)}
-                    />
-                  </div>
-                </div>
 
-                <div style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.08em' }}>
-                  {ticket.seatZone}
+                  <div style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.08em' }}>
+                    {ticket.seatZone}
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div
+                  style={{
+                    padding: '12px',
+                    background: 'rgba(var(--hu-panel-tint-rgb), 0.35)',
+                    border: '1px solid rgba(var(--hu-accent-rgb), 0.35)',
+                    fontSize: '0.72rem',
+                    color: '#D8D2C5',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Digital gate pass &amp; QR code will unlock automatically once your team payment is verified.
+                </div>
+                <MetallicButton size="sm" onClick={() => onNavigate('payment')}>
+                  VIEW PAYMENT STATUS
+                </MetallicButton>
+              </div>
+            )}
           </MetallicCard>
         </div>
 
@@ -433,7 +516,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             title="TEAM MEMBERS"
             subtitle={`${team.members.length} ACTIVE OPERATIVES`}
-            icon={<IconTeam size={16} color="#E11D38" />}
+            icon={<IconTeam size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
               <StatusIndicator compact label={`${team.members.length}/${team.maxMembers}`} tone="active" />
             }
@@ -465,7 +548,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         width: '36px',
                         height: '36px',
                         border: member.isLeader
-                          ? '1.5px solid #E11D38'
+                          ? '1.5px solid var(--hu-crimson-bright)'
                           : '1px solid rgba(216, 210, 197, 0.35)',
                         flexShrink: 0,
                       }}
@@ -501,7 +584,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       fontSize: '0.56rem',
                       fontWeight: 700,
                       letterSpacing: '0.1em',
-                      color: member.isLeader ? '#E11D38' : '#D8D2C5',
+                      color: member.isLeader ? 'var(--hu-crimson-bright)' : '#D8D2C5',
                       flexShrink: 0,
                     }}
                   >
@@ -518,7 +601,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             title="UPCOMING SCHEDULE"
             subtitle="HACKATHON MISSION TIMELINE"
-            icon={<IconCalendar size={16} color="#E11D38" />}
+            icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
               <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('schedule')}>
                 FULL TIMELINE
@@ -536,7 +619,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   top: '8px',
                   bottom: '8px',
                   width: '2px',
-                  background: 'linear-gradient(180deg, #E11D38 0%, rgba(181, 18, 42, 0.25) 100%)',
+                  background: 'linear-gradient(180deg, var(--hu-crimson-bright) 0%, rgba(var(--hu-accent-deep-rgb), 0.25) 100%)',
                 }}
               />
 
@@ -550,9 +633,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     style={{
                       position: 'relative',
                       padding: '10px 14px',
-                      background: isNext ? 'rgba(48, 0, 9, 0.5)' : 'rgba(9, 6, 8, 0.65)',
+                      background: isNext ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'var(--hu-well-bg)',
                       border: isNext
-                        ? '1px solid rgba(225, 29, 56, 0.65)'
+                        ? '1px solid rgba(var(--hu-accent-rgb), 0.65)'
                         : '1px solid rgba(153, 150, 154, 0.16)',
                     }}
                   >
@@ -566,9 +649,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         width: '10px',
                         height: '10px',
                         borderRadius: '50%',
-                        background: isNext ? '#E11D38' : isCompleted ? '#D8D2C5' : '#300009',
-                        border: '2px solid #E11D38',
-                        boxShadow: isNext ? '0 0 12px #E11D38' : 'none',
+                        background: isNext ? 'var(--hu-crimson-bright)' : isCompleted ? '#D8D2C5' : 'var(--hu-burgundy)',
+                        border: '2px solid var(--hu-crimson-bright)',
+                        boxShadow: isNext ? '0 0 12px var(--hu-crimson-bright)' : 'none',
                       }}
                     />
 
@@ -588,7 +671,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                             fontSize: '0.62rem',
                             fontWeight: 700,
                             letterSpacing: '0.12em',
-                            color: '#E11D38',
+                            color: 'var(--hu-crimson-bright)',
                           }}
                         >
                           {item.day} // {item.time}
@@ -627,7 +710,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             title="ANNOUNCEMENTS"
             subtitle={`${unreadCount} UNREAD TRANSMISSIONS`}
-            icon={<IconAnnouncements size={16} color="#E11D38" />}
+            icon={<IconAnnouncements size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
               <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('announcements')}>
                 VIEW ALL
@@ -642,10 +725,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   onClick={() => !ann.read && onMarkAnnouncementRead(ann.id)}
                   style={{
                     padding: '12px 13px',
-                    background: ann.read ? 'rgba(9, 6, 8, 0.65)' : 'rgba(48, 0, 9, 0.45)',
+                    background: ann.read ? 'var(--hu-well-bg)' : 'rgba(var(--hu-panel-tint-rgb), 0.45)',
                     border: ann.read
                       ? '1px solid rgba(153, 150, 154, 0.18)'
-                      : '1px solid rgba(225, 29, 56, 0.58)',
+                      : '1px solid rgba(var(--hu-accent-rgb), 0.58)',
                     cursor: ann.read ? 'default' : 'pointer',
                   }}
                 >
@@ -665,7 +748,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         fontSize: '0.58rem',
                         fontWeight: 700,
                         letterSpacing: '0.14em',
-                        color: ann.priority === 'critical' ? '#E11D38' : '#99969A',
+                        color: ann.priority === 'critical' ? 'var(--hu-crimson-bright)' : '#99969A',
                       }}
                     >
                       {!ann.read && (
@@ -674,8 +757,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                             width: '6px',
                             height: '6px',
                             borderRadius: '50%',
-                            background: '#E11D38',
-                            boxShadow: '0 0 8px #E11D38',
+                            background: 'var(--hu-crimson-bright)',
+                            boxShadow: '0 0 8px var(--hu-crimson-bright)',
                           }}
                         />
                       )}

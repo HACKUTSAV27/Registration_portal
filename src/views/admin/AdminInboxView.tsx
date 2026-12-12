@@ -22,12 +22,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   const [adminNote, setAdminNote] = useState('');
 
   return (
-    <MetallicCard featured title="PARTICIPANT REQUESTS" subtitle={`${requests.length} LOGGED REQUESTS`} icon={<IconRequests size={17} color="#E11D38" />}>
+    <MetallicCard featured title="PARTICIPANT REQUESTS" subtitle={`${requests.length} LOGGED REQUESTS`} icon={<IconRequests size={17} color="var(--hu-crimson-bright)" />}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {requests.map((r) => (
-          <div key={r.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(181,18,42,0.34)' }}>
+          <div key={r.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <span className="hu-tabular" style={{ fontSize: '0.64rem', color: '#E11D38', fontWeight: 700 }}>
+              <span className="hu-tabular" style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                 {r.id} // {r.category.toUpperCase()} · {r.participantName} ({r.participantId}) — {r.teamName}
               </span>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -52,7 +52,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             <p style={{ margin: '8px 0 4px', fontSize: '0.76rem', color: '#D8D2C5' }}>{r.message}</p>
             <div style={{ fontSize: '0.6rem', color: '#99969A' }}>SUBMITTED: {r.submittedAt}</div>
             {r.adminNote && (
-              <div style={{ marginTop: '6px', padding: '7px 10px', background: 'rgba(48,0,9,0.45)', borderLeft: '2px solid #E11D38', fontSize: '0.68rem', color: '#D8D2C5' }}>
+              <div style={{ marginTop: '6px', padding: '7px 10px', background: 'rgba(var(--hu-panel-tint-rgb),0.45)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
                 <strong>ADMIN NOTE:</strong> {r.adminNote}
               </div>
             )}
@@ -108,24 +108,24 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
   const [nextStatus, setNextStatus] = useState<ContactTicket['status']>('Responded');
 
   return (
-    <MetallicCard featured title="CONTACT MESSAGES" subtitle={`${messages.filter((m) => !m.read).length} UNREAD INQUIRIES`} icon={<IconContact size={17} color="#E11D38" />}>
+    <MetallicCard featured title="CONTACT MESSAGES" subtitle={`${messages.filter((m) => !m.read).length} UNREAD INQUIRIES`} icon={<IconContact size={17} color="var(--hu-crimson-bright)" />}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {messages.map((m) => (
           <div
             key={m.id}
             style={{
               padding: '14px',
-              background: m.read ? 'rgba(9,6,8,0.74)' : 'rgba(48,0,9,0.45)',
-              border: m.read ? '1px solid rgba(153,150,154,0.2)' : '1px solid rgba(225,29,56,0.62)',
+              background: m.read ? 'rgba(9,6,8,0.74)' : 'rgba(var(--hu-panel-tint-rgb),0.45)',
+              border: m.read ? '1px solid rgba(153,150,154,0.2)' : '1px solid rgba(var(--hu-accent-rgb),0.62)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                <span className="hu-tabular" style={{ fontSize: '0.64rem', color: '#E11D38', fontWeight: 700 }}>
+                <span className="hu-tabular" style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                   {m.id} // {m.senderName ?? 'PARTICIPANT'} ({m.participantId ?? 'N/A'}) · TEAM: {m.teamName ?? 'N/A'}
                 </span>
                 <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#D8D2C5', marginTop: '4px' }}>
-                  {!m.read && <span style={{ color: '#E11D38', marginRight: '6px' }}>●</span>}
+                  {!m.read && <span style={{ color: 'var(--hu-crimson-bright)', marginRight: '6px' }}>●</span>}
                   {m.subject}
                 </div>
               </div>
@@ -155,7 +155,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
             <div style={{ fontSize: '0.6rem', color: '#99969A' }}>RECEIVED: {m.createdAt}</div>
 
             {m.reply && (
-              <div style={{ marginTop: '8px', padding: '8px 10px', background: 'rgba(48,0,9,0.45)', borderLeft: '2px solid #E11D38', fontSize: '0.68rem', color: '#D8D2C5' }}>
+              <div style={{ marginTop: '8px', padding: '8px 10px', background: 'rgba(var(--hu-panel-tint-rgb),0.45)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
                 <strong>REPLY SENT:</strong> {m.reply}
               </div>
             )}

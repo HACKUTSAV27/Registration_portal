@@ -12,6 +12,7 @@ export interface DashboardLayoutProps<T extends string = string> {
   userRole?: string;
   userAvatarUrl?: string;
   announcements?: Announcement[];
+  pendingTeamRequests?: number;
   navItems?: SidebarNavItem[];
   sectionTitle?: string;
   showNotifications?: boolean;
@@ -36,6 +37,7 @@ export function DashboardLayout<T extends string = string>({
   userRole,
   userAvatarUrl,
   announcements = [],
+  pendingTeamRequests = 0,
   navItems,
   sectionTitle,
   showNotifications = true,
@@ -93,6 +95,7 @@ export function DashboardLayout<T extends string = string>({
         <DashboardSidebar
           activeNav={activeNav}
           unreadAnnouncements={unreadCount}
+          pendingTeamRequests={pendingTeamRequests}
           navItems={navItems}
           sectionTitle={sectionTitle}
           mobileOpen={mobileMenuOpen}

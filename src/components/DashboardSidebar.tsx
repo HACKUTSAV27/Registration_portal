@@ -1,14 +1,15 @@
 import React from 'react';
+import { useTheme } from '../context/ThemeContext';
 import {
   IconAnnouncements,
   IconCalendar,
   IconClose,
   IconContact,
   IconDashboard,
-  IconFood,
   IconLogout,
   IconPayment,
   IconProfile,
+  IconShield,
   IconTeam,
   IconTicket,
 } from './HudIcons';
@@ -23,6 +24,7 @@ export interface SidebarNavItem {
 export interface DashboardSidebarProps {
   activeNav: string;
   unreadAnnouncements?: number;
+  pendingTeamRequests?: number;
   navItems?: SidebarNavItem[];
   sectionTitle?: string;
   mobileOpen: boolean;
@@ -38,14 +40,15 @@ const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
   { id: 'ticket', label: 'My Ticket', icon: (c) => <IconTicket color={c} /> },
   { id: 'payment', label: 'Payment & Registration', icon: (c) => <IconPayment color={c} /> },
   { id: 'schedule', label: 'Event Schedule', icon: (c) => <IconCalendar color={c} /> },
-  { id: 'food', label: 'Food Schedule', icon: (c) => <IconFood color={c} /> },
   { id: 'announcements', label: 'Announcements', icon: (c) => <IconAnnouncements color={c} /> },
   { id: 'contact', label: 'Contact Organizers', icon: (c) => <IconContact color={c} /> },
+  { id: 'about', label: 'About', icon: (c) => <IconShield color={c} /> },
 ];
 
 export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   activeNav,
   unreadAnnouncements = 0,
+  pendingTeamRequests = 0,
   navItems = DEFAULT_PARTICIPANT_NAV_ITEMS,
   sectionTitle = 'SYSTEM MODULES',
   mobileOpen,
@@ -53,9 +56,11 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onLogout,
   onCloseMobile,
 }) => {
+  const { isLight } = useTheme();
   const renderSidebarBody = (isDrawer: boolean) => (
     <nav
       aria-label="Participant navigation"
+      className="hu-sidebar-nav"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -118,12 +123,14 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, overflowY: 'auto' }}>
         {navItems.map((item) => {
           const isActive = activeNav === item.id;
-          const iconColor = isActive ? '#E11D38' : '#99969A';
+          const iconColor = isActive ? (isLight ? '#38BDF8' : '#E11D38') : isLight ? '#CBD5E1' : '#99969A';
           const badgeCount =
             item.badge !== undefined
               ? item.badge
               : item.id === 'announcements'
               ? unreadAnnouncements
+              : item.id === 'team'
+              ? pendingTeamRequests
               : 0;
 
           return (
@@ -163,10 +170,11 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 transition: 'all 180ms ease',
               }}
             >
-              {/* Crimson Active Indicator Bar */}
+              {/* Active Indicator Bar */}
               {isActive && (
                 <span
                   aria-hidden="true"
+                  className="hu-nav-active-bar"
                   style={{
                     position: 'absolute',
                     left: 0,
@@ -193,7 +201,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 
               {badgeCount > 0 && (
                 <span
-                  className="hu-tabular"
+                  className="hu-tabular hu-badge-accent"
                   style={{
                     fontSize: '0.58rem',
                     fontWeight: 700,
@@ -211,14 +219,22 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       </div>
 
       {/* 10. Logout */}
-      <div style={{ paddingTop: '14px', borderTop: '1px solid rgba(181, 18, 42, 0.25)', marginTop: '12px' }}>
+      <div
+        style={{
+          paddingTop: '14px',
+          borderTop: isLight
+            ? '1px solid rgba(56, 189, 248, 0.25)'
+            : '1px solid rgba(181, 18, 42, 0.25)',
+          marginTop: '12px',
+        }}
+      >
         <button
           type="button"
           onClick={() => {
             onCloseMobile();
             onLogout();
           }}
-          className="hu-nav-item"
+          className="hu-nav-item hu-logout-btn"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -238,7 +254,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
             transition: 'all 180ms ease',
           }}
         >
-          <IconLogout color="#E11D38" />
+          <IconLogout color={isLight ? '#38BDF8' : '#E11D38'} />
           <span>Logout</span>
         </button>
       </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Participant } from '../types/dashboard';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
 import { IconProfile } from '../components/HudIcons';
@@ -34,8 +34,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     github: participant.github,
     linkedin: participant.linkedin,
     portfolio: participant.portfolio,
-    tShirtSize: participant.tShirtSize,
-    dietaryPreference: participant.dietaryPreference,
     bio: participant.bio,
   });
   const [saving, setSaving] = useState(false);
@@ -43,6 +41,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setForm({
+      name: participant.name,
+      role: participant.role,
+      email: participant.email,
+      phone: participant.phone,
+      college: participant.college,
+      branch: participant.branch,
+      year: participant.year,
+      github: participant.github,
+      linkedin: participant.linkedin,
+      portfolio: participant.portfolio,
+      bio: participant.bio,
+    });
+  }, [participant]);
 
   const handleSelectFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -106,7 +120,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         featured
         title="MY PROFILE"
         subtitle={`PARTICIPANT ID: ${participant.id}`}
-        icon={<IconProfile size={17} color="#E11D38" />}
+        icon={<IconProfile size={17} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={participant.checkInStatus} tone="confirmed" />}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap', marginBottom: '18px' }}>
@@ -123,8 +137,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 height: '84px',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                border: '2px solid #E11D38',
-                boxShadow: '0 0 18px rgba(181, 18, 42, 0.4)',
+                border: '2px solid var(--hu-crimson-bright)',
+                boxShadow: '0 0 18px rgba(var(--hu-accent-deep-rgb), 0.4)',
               }}
             />
           </div>
@@ -133,7 +147,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="hu-metallic-text" style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '0.1em' }}>
               {participant.name}
             </div>
-            <div style={{ fontSize: '0.72rem', color: '#E11D38', marginTop: '4px', letterSpacing: '0.12em' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--hu-crimson-bright)', marginTop: '4px', letterSpacing: '0.12em' }}>
               {participant.role}
             </div>
 
@@ -171,14 +185,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
-              {participant.skills.map((skill) => (
+              {(Array.isArray(participant.skills) ? participant.skills : []).map((skill) => (
                 <span
                   key={skill}
                   style={{
                     fontSize: '0.58rem',
                     padding: '3px 8px',
-                    background: 'rgba(48, 0, 9, 0.7)',
-                    border: '1px solid rgba(181, 18, 42, 0.5)',
+                    background: 'rgba(var(--hu-panel-tint-rgb), 0.7)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.5)',
                     color: '#D8D2C5',
                   }}
                 >
@@ -264,56 +278,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          <div className="hu-three-col">
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                GITHUB URL
-              </label>
-              <input
-                className="hu-input"
-                value={form.github}
-                onChange={(e) => setForm((f) => ({ ...f, github: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                T-SHIRT SIZE
-              </label>
-              <select
-                className="hu-select"
-                value={form.tShirtSize}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, tShirtSize: e.target.value as Participant['tShirtSize'] }))
-                }
-              >
-                {(['S', 'M', 'L', 'XL', 'XXL'] as const).map((sz) => (
-                  <option key={sz} value={sz}>
-                    {sz}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                DIETARY PREFERENCE
-              </label>
-              <select
-                className="hu-select"
-                value={form.dietaryPreference}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    dietaryPreference: e.target.value as Participant['dietaryPreference'],
-                  }))
-                }
-              >
-                {(['Veg', 'Non-Veg', 'Vegan', 'Jain'] as const).map((diet) => (
-                  <option key={diet} value={diet}>
-                    {diet}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
+              GITHUB URL
+            </label>
+            <input
+              className="hu-input"
+              value={form.github}
+              onChange={(e) => setForm((f) => ({ ...f, github: e.target.value }))}
+            />
           </div>
 
           <div>
