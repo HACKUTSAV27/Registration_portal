@@ -24,6 +24,7 @@ export interface SidebarNavItem {
 export interface DashboardSidebarProps {
   activeNav: string;
   unreadAnnouncements?: number;
+  pendingTeamRequests?: number;
   navItems?: SidebarNavItem[];
   sectionTitle?: string;
   mobileOpen: boolean;
@@ -48,6 +49,7 @@ const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
 export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   activeNav,
   unreadAnnouncements = 0,
+  pendingTeamRequests = 0,
   navItems = DEFAULT_PARTICIPANT_NAV_ITEMS,
   sectionTitle = 'SYSTEM MODULES',
   mobileOpen,
@@ -126,6 +128,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               ? item.badge
               : item.id === 'announcements'
               ? unreadAnnouncements
+              : item.id === 'team'
+              ? pendingTeamRequests
               : 0;
 
           return (

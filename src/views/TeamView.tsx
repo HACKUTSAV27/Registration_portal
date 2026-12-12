@@ -27,36 +27,12 @@ export interface TeamViewProps {
     repoUrl?: string;
   }) => Promise<void>;
   onJoinTeam?: (payload: { teamCode: string }) => Promise<void>;
+  onCancelJoinRequest?: () => Promise<void>;
+  onApproveJoinRequest?: (requestId: number) => Promise<void>;
+  onRejectJoinRequest?: (requestId: number) => Promise<void>;
   onUpdateTeam: (
     payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
   ) => Promise<void>;
-  onAddMember: (payload: {
-    name: string;
-    role: string;
-    email: string;
-  }) => Promise<{ gmailComposeUrl?: string; mailtoUrl?: string } | void>;
-}
-
-function buildGenericGmailShareUrl(team: TeamInfo): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const portalHint = origin ? ` at ${origin}` : '';
-  const body = [
-    `Hey! Join my team "${team.name}" for HACKUTSAV '27.`,
-    '',
-    `Team Code: ${team.teamCode}`,
-    '',
-    'Steps to join:',
-    `1. Sign in / register on the HACKUTSAV '27 Participant Portal${portalHint}.`,
-    '2. Go to the "My Team" tab.',
-    `3. Choose "Join Team" and enter the Team Code: ${team.teamCode}`,
-  ].join('\n');
-  const params = new URLSearchParams({
-    view: 'cm',
-    fs: '1',
-    su: `Join Team ${team.name} on HACKUTSAV '27 (Code: ${team.teamCode})`,
-    body,
-  });
-  return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
 export const TeamView: React.FC<TeamViewProps> = ({
@@ -64,13 +40,16 @@ export const TeamView: React.FC<TeamViewProps> = ({
   currentParticipantId,
   onCreateTeam,
   onJoinTeam,
+  onCancelJoinRequest,
+  onApproveJoinRequest,
+  onRejectJoinRequest,
   onUpdateTeam,
-  onAddMember,
 }) => {
   const isUnassigned = team.id === 'UNASSIGNED' || team.teamCode === 'NO-TEAM';
   const isCurrentUserLeader = currentParticipantId
     ? team.members.some((m) => m.id === currentParticipantId && m.isLeader)
     : true;
+  const pendingRequests = team.pendingJoinRequests ?? [];
 
   // Create / Join setup state for unassigned participants
   const [setupMode, setSetupMode] = useState<'create' | 'join'>('create');
@@ -91,15 +70,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
-
-  const [memberName, setMemberName] = useState('');
-  const [memberRole, setMemberRole] = useState('');
-  const [memberEmail, setMemberEmail] = useState('');
-  const [inviting, setInviting] = useState(false);
-  const [lastInviteLink, setLastInviteLink] = useState<{
-    email: string;
-    gmailUrl: string;
-  } | null>(null);
+  const [approvalBusyId, setApprovalBusyId] = useState<number | null>(null);
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
 
   useEffect(() => {
@@ -144,6 +115,47 @@ export const TeamView: React.FC<TeamViewProps> = ({
     }
   };
 
+  const handleCancelPendingJoin = async () => {
+    if (!onCancelJoinRequest) return;
+    setSetupBusy(true);
+    setSetupError(null);
+    try {
+      await onCancelJoinRequest();
+    } catch (err) {
+      setSetupError(err instanceof Error ? err.message : 'Unable to cancel join request');
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const handleApproveRequest = async (requestId: number) => {
+    if (!onApproveJoinRequest) return;
+    setApprovalBusyId(requestId);
+    setFeedback(null);
+    try {
+      await onApproveJoinRequest(requestId);
+      setFeedback('MEMBER APPROVED & ADDED TO SQUAD');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to approve request');
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
+
+  const handleRejectRequest = async (requestId: number) => {
+    if (!onRejectJoinRequest) return;
+    setApprovalBusyId(requestId);
+    setFeedback(null);
+    try {
+      await onRejectJoinRequest(requestId);
+      setFeedback('JOIN REQUEST DECLINED');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to reject request');
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
+
   const handleCopyTeamCode = async () => {
     try {
       await navigator.clipboard.writeText(team.teamCode);
@@ -168,36 +180,57 @@ export const TeamView: React.FC<TeamViewProps> = ({
     }
   };
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!memberName.trim() || !memberEmail.trim()) return;
-    const invitedEmailSnapshot = memberEmail.trim();
-    setInviting(true);
-    setFeedback(null);
-    setLastInviteLink(null);
-    try {
-      const result = await onAddMember({
-        name: memberName,
-        role: memberRole,
-        email: invitedEmailSnapshot,
-      });
-      setMemberName('');
-      setMemberRole('');
-      setMemberEmail('');
-      const gmailUrl = result?.gmailComposeUrl;
-      if (gmailUrl) {
-        setLastInviteLink({ email: invitedEmailSnapshot, gmailUrl });
-        window.open(gmailUrl, '_blank', 'noopener,noreferrer');
-        setFeedback(`INVITE RECORDED & GMAIL OPENED FOR ${invitedEmailSnapshot.toUpperCase()}`);
-      } else {
-        setFeedback('OPERATIVE INVITED TO SQUAD');
-      }
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Unable to add member');
-    } finally {
-      setInviting(false);
-    }
-  };
+  if (isUnassigned && team.myPendingJoin) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <MetallicCard
+          featured
+          title="JOIN REQUEST SENT"
+          subtitle="AWAITING TEAM LEAD APPROVAL"
+          icon={<IconTeam size={17} color="#E11D38" />}
+          headerRight={<StatusIndicator label="PENDING APPROVAL" tone="pending" />}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div
+              style={{
+                padding: '14px',
+                background: 'rgba(48, 0, 9, 0.36)',
+                border: '1px solid rgba(225, 29, 56, 0.42)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+              }}
+            >
+              <div style={{ fontSize: '0.6rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                TARGET SQUAD
+              </div>
+              <div className="hu-metallic-text" style={{ fontSize: '1.08rem', fontWeight: 800 }}>
+                {team.myPendingJoin.teamName}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#D8D2C5' }}>
+                Team Code: <strong className="hu-tabular">{team.myPendingJoin.teamCode}</strong>
+                {team.myPendingJoin.domain ? ` // ${team.myPendingJoin.domain}` : ''}
+              </div>
+            </div>
+            <div style={{ fontSize: '0.72rem', color: '#99969A', lineHeight: 1.6 }}>
+              The team lead has been notified of your request. You will join the team roster once they approve it.
+            </div>
+            {setupError && <div style={{ fontSize: '0.72rem', color: '#FCA5A5' }}>{setupError}</div>}
+            <div>
+              <MetallicButton
+                type="button"
+                variant="secondary"
+                disabled={setupBusy}
+                onClick={handleCancelPendingJoin}
+              >
+                {setupBusy ? 'WITHDRAWING...' : 'CANCEL JOIN REQUEST'}
+              </MetallicButton>
+            </div>
+          </div>
+        </MetallicCard>
+      </div>
+    );
+  }
 
   if (isUnassigned) {
     return (
@@ -430,25 +463,6 @@ export const TeamView: React.FC<TeamViewProps> = ({
             <MetallicButton type="button" size="sm" variant="secondary" onClick={handleCopyTeamCode}>
               {codeCopied ? 'CODE COPIED' : 'COPY CODE'}
             </MetallicButton>
-            {isCurrentUserLeader && team.members.length < team.maxMembers && (
-              <a
-                href={buildGenericGmailShareUrl(team)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hu-btn hu-btn--primary"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '8px 14px',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.12em',
-                  textDecoration: 'none',
-                }}
-              >
-                SHARE CODE VIA GMAIL
-              </a>
-            )}
           </div>
         </div>
 
@@ -522,7 +536,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   </MetallicButton>
                 ) : (
                   <span style={{ fontSize: '0.64rem', color: '#99969A', letterSpacing: '0.08em' }}>
-                    Only the Team Lead can edit team specifications or send invites.
+                    Only the Team Lead can edit team specifications or approve join requests.
                   </span>
                 )}
                 {feedback && (
@@ -535,6 +549,82 @@ export const TeamView: React.FC<TeamViewProps> = ({
           </div>
         </form>
       </MetallicCard>
+
+      {isCurrentUserLeader && pendingRequests.length > 0 && (
+        <MetallicCard
+          featured
+          title={`JOIN APPROVAL NOTIFICATIONS (${pendingRequests.length})`}
+          subtitle="REVIEW TEAMMATES REQUESTING TO JOIN USING YOUR TEAM CODE"
+          icon={<IconTeam size={17} color="#E11D38" />}
+          headerRight={<StatusIndicator label={`${pendingRequests.length} PENDING`} tone="pending" />}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {pendingRequests.map((reqItem) => {
+              const busy = approvalBusyId === reqItem.requestId;
+              const teamFull = team.members.length >= team.maxMembers;
+              return (
+                <div
+                  key={reqItem.requestId}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    background: 'rgba(18, 6, 9, 0.85)',
+                    border: '1px solid rgba(225, 29, 56, 0.45)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <img
+                      src={reqItem.avatarUrl}
+                      alt={reqItem.name}
+                      onError={(e) => {
+                        e.currentTarget.src = buildDefaultAvatarUrl(reqItem.name, false);
+                      }}
+                      className="hu-avatar-frame"
+                      style={{ width: '48px', height: '48px', flexShrink: 0 }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#D8D2C5' }}>
+                        {reqItem.name}
+                      </div>
+                      <div style={{ fontSize: '0.66rem', color: '#E11D38', marginTop: '2px' }}>
+                        {reqItem.participantId} // {reqItem.email}
+                      </div>
+                      {(reqItem.college || reqItem.branch) && (
+                        <div style={{ fontSize: '0.62rem', color: '#99969A', marginTop: '2px' }}>
+                          {[reqItem.college, reqItem.branch].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <MetallicButton
+                      type="button"
+                      size="sm"
+                      disabled={busy || teamFull}
+                      onClick={() => void handleApproveRequest(reqItem.requestId)}
+                    >
+                      {busy ? 'PROCESSING...' : teamFull ? `TEAM FULL (${team.maxMembers}/${team.maxMembers})` : 'APPROVE'}
+                    </MetallicButton>
+                    <MetallicButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void handleRejectRequest(reqItem.requestId)}
+                    >
+                      REJECT
+                    </MetallicButton>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </MetallicCard>
+      )}
 
       <div className="hu-two-col">
         {team.members.map((m) => (
@@ -738,86 +828,6 @@ export const TeamView: React.FC<TeamViewProps> = ({
         </div>
       )}
 
-      {isCurrentUserLeader && team.members.length < team.maxMembers && (
-        <MetallicCard
-          title="INVITE TEAMMATE VIA GMAIL"
-          subtitle={`TEAM CODE: ${team.teamCode} // CAPACITY REMAINING: ${team.maxMembers - team.members.length}`}
-        >
-          <form onSubmit={handleInvite} className="hu-three-col" style={{ alignItems: 'end' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                MEMBER NAME
-              </label>
-              <input
-                className="hu-input"
-                value={memberName}
-                onChange={(e) => setMemberName(e.target.value)}
-                placeholder="Full Name"
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                ROLE
-              </label>
-              <input
-                className="hu-input"
-                value={memberRole}
-                onChange={(e) => setMemberRole(e.target.value)}
-                placeholder="e.g. Backend Engineer"
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <input
-                type="email"
-                className="hu-input"
-                value={memberEmail}
-                onChange={(e) => setMemberEmail(e.target.value)}
-                placeholder="teammate@gmail.com"
-                required
-              />
-              <MetallicButton type="submit" disabled={inviting} style={{ flexShrink: 0 }}>
-                {inviting ? 'SENDING...' : 'INVITE VIA GMAIL'}
-              </MetallicButton>
-            </div>
-          </form>
-          {lastInviteLink && (
-            <div
-              style={{
-                marginTop: '12px',
-                padding: '10px 12px',
-                background: 'rgba(48, 0, 9, 0.35)',
-                border: '1px solid rgba(225, 29, 56, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: '0.68rem', color: '#D8D2C5' }}>
-                Invite slot reserved for <strong>{lastInviteLink.email}</strong> with Team Code{' '}
-                <strong>{team.teamCode}</strong>.
-              </span>
-              <a
-                href={lastInviteLink.gmailUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hu-btn hu-btn--primary"
-                style={{
-                  padding: '6px 12px',
-                  fontSize: '0.64rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.1em',
-                  textDecoration: 'none',
-                }}
-              >
-                OPEN GMAIL COMPOSE →
-              </a>
-            </div>
-          )}
-        </MetallicCard>
-      )}
     </div>
   );
 };

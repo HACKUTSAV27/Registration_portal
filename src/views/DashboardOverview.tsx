@@ -396,6 +396,39 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   {team.members.length} / {team.maxMembers} CONFIRMED
                 </span>
               </div>
+              {(team.pendingJoinRequests?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('team')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '9px 11px',
+                    background: 'rgba(181, 18, 42, 0.22)',
+                    border: '1px solid rgba(225, 29, 56, 0.55)',
+                    color: '#FECACA',
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {team.pendingJoinRequests!.length} JOIN REQUEST(S) AWAITING APPROVAL →
+                </button>
+              )}
+              {team.myPendingJoin && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    background: 'rgba(48, 0, 9, 0.4)',
+                    border: '1px solid rgba(225, 29, 56, 0.4)',
+                    fontSize: '0.64rem',
+                    color: '#D8D2C5',
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  JOIN PENDING: <strong>{team.myPendingJoin.teamName}</strong> ({team.myPendingJoin.teamCode})
+                </div>
+              )}
             </div>
           </MetallicCard>
         </div>

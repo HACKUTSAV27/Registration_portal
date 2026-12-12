@@ -11,12 +11,14 @@ import type {
   DashboardPayload,
   EventConfig,
   FoodItem,
+  MyPendingTeamJoin,
   OrganizerContact,
   Participant,
   ParticipantRequest,
   PaymentAuditEntry,
   PaymentInfo,
   PaymentStatus,
+  PendingJoinRequest,
   RegistrationStatus,
   ScheduleItem,
   SharedEventTimer,
@@ -42,6 +44,7 @@ import {
 export const sharedCache = new TtlCache(256);
 
 export const MAX_TEAM_MEMBERS = 4;
+export const MAX_PENDING_JOIN_REQUESTS = 6;
 
 export function resolveTeamMemberCap(
   team?: Pick<DbTeamRow, 'max_members'> | null
@@ -1151,8 +1154,14 @@ export async function buildParticipantDashboardPayload(
     sbSelect<DbParticipantRequestRow>('participant_requests', `user_id=eq.${userId}&select=*&order=id.desc`),
   ]);
 
-  let teamId: number | null = ticketRow?.team_id ?? memberRows[0]?.team_id ?? null;
-  if (!teamId) {
+  const acceptedMemberRow =
+    memberRows.find((m) => m.invite_status === 'accepted' || m.is_leader) ?? null;
+  const pendingMemberRow = !acceptedMemberRow
+    ? memberRows.find((m) => m.invite_status === 'pending') ?? null
+    : null;
+
+  let teamId: number | null = ticketRow?.team_id ?? acceptedMemberRow?.team_id ?? null;
+  if (!teamId && !pendingMemberRow) {
     const ledTeam = await sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${userId}&select=team_id`);
     teamId = ledTeam?.team_id ?? null;
   }
@@ -1160,6 +1169,7 @@ export async function buildParticipantDashboardPayload(
   let teamRow: DbTeamRow | null = null;
   let allTeamMembers: DbTeamMemberRow[] = [];
   let teamPayments: DbPaymentRow[] = [];
+  let myPendingJoin: MyPendingTeamJoin | null = null;
 
   if (teamId) {
     const [tRow, tMems, tPays] = await Promise.all([
@@ -1170,6 +1180,20 @@ export async function buildParticipantDashboardPayload(
     teamRow = tRow;
     allTeamMembers = tMems;
     teamPayments = tPays;
+  } else if (pendingMemberRow) {
+    const pendingTeam = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_id=eq.${pendingMemberRow.team_id}&select=team_id,team_code,team_name,domain_theme`
+    );
+    if (pendingTeam) {
+      myPendingJoin = {
+        teamId: teamIdStringOf(pendingTeam),
+        teamCode: teamCodeOf(pendingTeam),
+        teamName: pendingTeam.team_name,
+        domain: pendingTeam.domain_theme || '',
+        requestedAt: pendingMemberRow.joined_at || user.created_at,
+      };
+    }
   }
 
   const memberUserIds = allTeamMembers.map((m) => m.user_id).filter((id): id is number => typeof id === 'number');
@@ -1207,6 +1231,34 @@ export async function buildParticipantDashboardPayload(
       : 'Not Checked In') as Participant['checkInStatus'],
   };
 
+  const confirmedTeamMembers = allTeamMembers.filter(
+    (m) => m.invite_status === 'accepted' || m.is_leader
+  );
+  const pendingRequestsForLeader: PendingJoinRequest[] =
+    teamRow && teamRow.team_leader_id === userId
+      ? allTeamMembers
+          .filter((m) => m.invite_status === 'pending' && !m.is_leader && m.user_id !== null)
+          .map((m) => {
+            const linkedUser = m.user_id ? memberUserMap.get(m.user_id) : undefined;
+            const reqName = linkedUser ? fullNameOf(linkedUser) : m.member_name || m.invited_email;
+            const reqCode = linkedUser
+              ? participantCodeOf(linkedUser)
+              : m.member_code || `REQ-${m.team_member_id}`;
+            return {
+              requestId: m.team_member_id,
+              participantId: reqCode,
+              name: reqName,
+              email: linkedUser?.email || m.invited_email,
+              college: linkedUser?.college_name || m.college || '',
+              branch: linkedUser?.branch || m.branch || '',
+              avatarUrl: linkedUser
+                ? resolveAvatarUrl(linkedUser, false)
+                : createAvatarSvg(reqName, '#D8D2C5'),
+              requestedAt: m.joined_at || user.created_at,
+            };
+          })
+      : [];
+
   const teamInfo: TeamInfo = teamRow
     ? {
         id: teamIdStringOf(teamRow),
@@ -1219,7 +1271,7 @@ export async function buildParticipantDashboardPayload(
         maxMembers: resolveTeamMemberCap(teamRow),
         tableNumber: teamRow.table_number || 'PENDING BAY',
         mentorAssigned: teamRow.mentor_assigned || 'Pending Assignment',
-        members: allTeamMembers.map((m) => {
+        members: confirmedTeamMembers.map((m) => {
           const linkedUser = m.user_id ? memberUserMap.get(m.user_id) : undefined;
           const mName = linkedUser ? fullNameOf(linkedUser) : m.member_name || m.invited_email;
           const mCode = linkedUser
@@ -1235,7 +1287,7 @@ export async function buildParticipantDashboardPayload(
               : createAvatarSvg(mName, m.is_leader ? '#B5122A' : '#D8D2C5'),
             hasCustomAvatar: Boolean(linkedUser?.has_custom_avatar),
             isLeader: m.is_leader,
-            status: m.invite_status === 'accepted' ? 'Confirmed' : 'Pending',
+            status: 'Confirmed',
             skills: linkedUser && Array.isArray(linkedUser.skills) ? linkedUser.skills : ['Full-Stack'],
             college: linkedUser?.college_name || m.college || '',
             branch: linkedUser?.branch || m.branch || '',
@@ -1243,6 +1295,8 @@ export async function buildParticipantDashboardPayload(
             bio: linkedUser?.bio || '',
           };
         }),
+        pendingJoinRequests: pendingRequestsForLeader,
+        myPendingJoin: null,
       }
     : {
         id: 'UNASSIGNED',
@@ -1256,6 +1310,8 @@ export async function buildParticipantDashboardPayload(
         tableNumber: 'PENDING',
         mentorAssigned: 'Pending Assignment',
         members: [],
+        pendingJoinRequests: [],
+        myPendingJoin,
       };
 
   const latestPay = teamPayments[0];
@@ -1462,11 +1518,16 @@ export async function buildTeamTicketsPayload(
   const pCode = participantCodeOf(user);
   const [ticketRow, memberRows, ledTeam] = await Promise.all([
     sbSelectSingle<DbTicketRow>('tickets', `user_id=eq.${userId}&select=team_id`),
-    sbSelect<DbTeamMemberRow>('team_members', `user_id=eq.${userId}&select=team_id`),
+    sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${userId}&select=team_id,invite_status,is_leader`
+    ),
     sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${userId}&select=team_id`),
   ]);
 
-  const teamId = ticketRow?.team_id ?? memberRows[0]?.team_id ?? ledTeam?.team_id ?? null;
+  const acceptedMember =
+    memberRows.find((m) => m.invite_status === 'accepted' || m.is_leader) ?? null;
+  const teamId = ticketRow?.team_id ?? acceptedMember?.team_id ?? ledTeam?.team_id ?? null;
   if (!teamId) {
     return {
       currentParticipantId: pCode,
@@ -1568,9 +1629,13 @@ export async function buildTeamTicketsPayload(
   const ticketByUserId = new Map(existingTickets.map((t) => [t.user_id, t]));
   const passes: TeamTicketMember[] = [];
 
-  for (let i = 0; i < allTeamMembers.length; i += 1) {
-    const m = allTeamMembers[i];
-    const memberUi = members[i];
+  const acceptedTeamMembers = allTeamMembers.filter(
+    (m) => m.invite_status === 'accepted' || m.is_leader
+  );
+
+  for (let i = 0; i < acceptedTeamMembers.length; i += 1) {
+    const m = acceptedTeamMembers[i];
+    const memberUi = members[allTeamMembers.indexOf(m)];
     if (!m.user_id) continue;
 
     const linkedUser = memberUserMap.get(m.user_id);

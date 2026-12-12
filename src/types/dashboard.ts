@@ -77,6 +77,25 @@ export interface TeamMember {
   bio?: string;
 }
 
+export interface PendingJoinRequest {
+  requestId: number;
+  participantId: string;
+  name: string;
+  email: string;
+  college: string;
+  branch: string;
+  avatarUrl: string;
+  requestedAt: string;
+}
+
+export interface MyPendingTeamJoin {
+  teamId: string;
+  teamCode: string;
+  teamName: string;
+  domain: string;
+  requestedAt: string;
+}
+
 export interface TeamInfo {
   id: string;
   teamCode: string;
@@ -89,6 +108,8 @@ export interface TeamInfo {
   tableNumber: string;
   mentorAssigned: string;
   members: TeamMember[];
+  pendingJoinRequests?: PendingJoinRequest[];
+  myPendingJoin?: MyPendingTeamJoin | null;
 }
 
 export interface TicketInfo {

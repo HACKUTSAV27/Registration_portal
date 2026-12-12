@@ -7,6 +7,12 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-12
+- **Team-Lead Join Approval Notifications, Mail Invite Shelved & Anti-Spam Rate Limiting**:
+  - Shelved direct Gmail/email invite endpoints and UI (`POST /api/team/members` returns `410`; removed Gmail invite form & share links from `TeamView.tsx` and `api.ts`).
+  - Updated `POST /api/team/join` (`server/routes/participant.ts`) so joining via `teamCode` creates a `pending` join request (`202 pendingApproval: true`) instead of auto-joining; requester sees pending approval state + `DELETE /api/team/join-request` (`cancelJoinRequest`), while Team Lead receives live `pendingJoinRequests` approval notifications (sidebar badge on `DashboardSidebar.tsx`, alert on `DashboardOverview.tsx`, and Approve/Reject panel on `TeamView.tsx`) via `POST /api/team/requests/:requestId/approve` & `POST /api/team/requests/:requestId/reject` with strict 4-member cap and concurrency guards.
+  - Added anti-spam countermeasures & per-user/IP rate limiters:
+    - Fixed `/api/gateway/signup` and `/api/auth/register` to consume `signupLimiter`/`registerLimiter` (never reset on success) and reject disposable email domains (`isDisposableEmail`), honeypot fields, and filler/symbol-only strings (`detectSpamText`).
+    - Added `teamCreateLimiter`, `teamJoinLimiter`, `teamActionLimiter`, `profileUpdateLimiter`, tightened `supportLimiter` (`6/15m`) and `paymentSubmitLimiter` (`5/hr`), enforced open-ticket (`<= 5`), active-request (`<= 5`), pending-payment (`<= 3`), and pending-join (`<= 6` per team) DB caps, and lowered JSON payload limit to `128kb` in `server/index.ts`.
 - **Post-Registration Team Create/Join & Gmail Team Invites**:
   - Updated `ParticipantAuthView.tsx` and `POST /api/auth/register` (`server/routes/participant.ts`) to remove team setup fields during registration so newly registered participants start unassigned (`team.id === 'UNASSIGNED'`).
   - Added `findTeamByCode`, `generateUniqueTeamCode`, and `buildTeamGmailInviteUrls` in `server/data/supabaseStore.ts`.

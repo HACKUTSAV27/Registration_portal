@@ -448,6 +448,7 @@ export const App: React.FC = () => {
         <DashboardLayout
           participant={data.participant}
           announcements={data.announcements}
+          pendingTeamRequests={data.team.pendingJoinRequests?.length ?? 0}
           activeNav={activeNav}
           onSelectNav={setActiveNav}
           onMarkAnnouncementRead={async (id) => {
@@ -486,14 +487,24 @@ export const App: React.FC = () => {
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
                 void loadParticipantDashboard(false);
               }}
+              onCancelJoinRequest={async () => {
+                const res = await api.cancelJoinRequest();
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
+              onApproveJoinRequest={async (requestId) => {
+                const res = await api.approveJoinRequest(requestId);
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
+              onRejectJoinRequest={async (requestId) => {
+                const res = await api.rejectJoinRequest(requestId);
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
               onUpdateTeam={async (payload) => {
                 const res = await api.updateTeam(payload);
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
-              }}
-              onAddMember={async (payload) => {
-                const res = await api.addTeamMember(payload);
-                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
-                return res;
               }}
             />
           )}

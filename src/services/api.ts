@@ -183,9 +183,24 @@ export const api = {
     }),
 
   joinTeam: (payload: { teamCode: string }) =>
-    request<{ team: TeamInfo }>('/api/team/join', {
+    request<{ pendingApproval?: boolean; team: TeamInfo }>('/api/team/join', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  cancelJoinRequest: () =>
+    request<{ team: TeamInfo }>('/api/team/join-request', {
+      method: 'DELETE',
+    }),
+
+  approveJoinRequest: (requestId: number) =>
+    request<{ team: TeamInfo }>(`/api/team/requests/${requestId}/approve`, {
+      method: 'POST',
+    }),
+
+  rejectJoinRequest: (requestId: number) =>
+    request<{ team: TeamInfo }>(`/api/team/requests/${requestId}/reject`, {
+      method: 'POST',
     }),
 
   updateTeam: (
@@ -193,17 +208,6 @@ export const api = {
   ) =>
     request<{ team: TeamInfo }>('/api/team', {
       method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
-
-  addTeamMember: (payload: { name: string; role: string; email: string }) =>
-    request<{
-      team: TeamInfo;
-      teamCode?: string;
-      gmailComposeUrl?: string;
-      mailtoUrl?: string;
-    }>('/api/team/members', {
-      method: 'POST',
       body: JSON.stringify(payload),
     }),
 

@@ -30,7 +30,7 @@ export function createApp() {
   app.use(corsMiddleware);
   app.use(securityHeadersAndCsrfMiddleware);
   app.use(responseCompressionMiddleware);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   // Mount unified domain routers under both /api (existing SPA) and /api/v1 (future clients)
   const apiRouter = Router();

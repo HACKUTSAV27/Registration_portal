@@ -12,7 +12,13 @@ import {
 } from '../data/supabaseStore.js';
 import { asyncHandler } from '../lib/errors.js';
 import { sseHub } from '../lib/sse.js';
-import { gatewayLoginLimiter } from '../middleware/security.js';
+import {
+  consumeLimiter,
+  gatewayLoginLimiter,
+  signupBurstLimiter,
+  signupLimiter,
+} from '../middleware/security.js';
+import { isDisposableEmail } from '../lib/validation.js';
 import {
   clearRoleSession,
   createRoleSession,
@@ -263,19 +269,32 @@ gatewayRouter.get(
 gatewayRouter.post(
   '/gateway/signup',
   asyncHandler(async (req, res) => {
-    const rateCheck = gatewayLoginLimiter.check(req);
-    if (!rateCheck.allowed) {
-      res.status(429).json({ error: `Too many requests. Retry in ${rateCheck.retryAfterSec}s.` });
+    if (
+      !consumeLimiter(signupBurstLimiter, req, res, {
+        message: 'Signup burst detected. Slow down.',
+      }) ||
+      !consumeLimiter(signupLimiter, req, res, {
+        message: 'Too many account creation attempts.',
+      })
+    ) {
       return;
     }
 
-    const { email, password, acceptedTerms, portalRole } = req.body ?? {};
+    const { email, password, acceptedTerms, portalRole, website, hp_field } = req.body ?? {};
+    if (website || hp_field) {
+      res.status(400).json({ error: 'Invalid signup submission.' });
+      return;
+    }
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanPass = String(password || '');
     const selectedRole = portalRole === 'volunteer' ? 'volunteer' : 'participant';
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 255) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (isDisposableEmail(cleanEmail)) {
+      res.status(400).json({ error: 'Disposable email addresses are not allowed.' });
       return;
     }
     if (cleanPass.length < 6) {
@@ -326,7 +345,6 @@ gatewayRouter.post(
         last_login_at: nowIso,
       });
 
-      gatewayLoginLimiter.reset(req);
       await createRoleSession(res, 'gateway', created.gateway_code, null);
       await logAuthAttempt(null, cleanEmail, 'success', req);
 

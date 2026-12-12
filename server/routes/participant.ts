@@ -16,13 +16,13 @@ import {
 import {
   bootstrapSupabaseStore,
   buildParticipantDashboardPayload,
-  buildTeamGmailInviteUrls,
   buildTeamPaymentStatusPayload,
   buildTeamTicketsPayload,
   type DbAnnouncementRow,
   type DbContactMessageRow,
   type DbMealSlotRow,
   type DbParticipantRequestRow,
+  type DbPaymentRow,
   type DbScheduleRow,
   type DbTeamMemberRow,
   type DbTeamRow,
@@ -33,20 +33,26 @@ import {
   fullNameOf,
   generateUniqueTeamCode,
   getCachedAnnouncementRows,
+  MAX_PENDING_JOIN_REQUESTS,
   MAX_TEAM_MEMBERS,
   participantCodeOf,
   resolveTeamMemberCap,
   splitFullName,
-  teamCodeOf,
 } from '../data/supabaseStore.js';
 import { asyncHandler } from '../lib/errors.js';
 import { sseHub } from '../lib/sse.js';
-import { sanitizeHttpUrl } from '../lib/validation.js';
+import { detectSpamText, isDisposableEmail, sanitizeHttpUrl } from '../lib/validation.js';
 import {
+  consumeLimiter,
   participantLoginLimiter,
   paymentSubmitLimiter,
+  profileUpdateLimiter,
   registerLimiter,
+  signupBurstLimiter,
   supportLimiter,
+  teamActionLimiter,
+  teamCreateLimiter,
+  teamJoinLimiter,
   uploadLimiter,
 } from '../middleware/security.js';
 import {
@@ -71,14 +77,16 @@ const paramStr = (val: string | string[] | undefined): string =>
 participantRouter.post(
   '/auth/register',
   asyncHandler(async (req, res) => {
-    const rateCheck = registerLimiter.check(req);
-    if (!rateCheck.allowed) {
-      res.status(429).json({
-        error: `Too many registration requests. Retry in ${rateCheck.retryAfterSec}s.`,
-      });
+    if (
+      !consumeLimiter(signupBurstLimiter, req, res, {
+        message: 'Registration burst detected. Slow down.',
+      }) ||
+      !consumeLimiter(registerLimiter, req, res, {
+        message: 'Too many registration requests.',
+      })
+    ) {
       return;
     }
-    registerLimiter.recordFailure(req);
 
     await bootstrapSupabaseStore();
     const {
@@ -95,7 +103,14 @@ participantRouter.post(
       domain,
       projectName,
       teamCode,
+      website,
+      hp_field,
     } = req.body ?? {};
+
+    if (website || hp_field) {
+      res.status(400).json({ error: 'Invalid registration submission.' });
+      return;
+    }
 
     const cleanName = String(name || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -105,13 +120,29 @@ participantRouter.post(
     const cleanBranch = String(branch || 'Computer Science & Engineering').trim();
     const cleanYear = String(year || '3rd Year (B.Tech)').trim();
 
-    if (!cleanName || cleanName.length < 2) {
-      res.status(400).json({ error: 'Full name is required (min 2 characters).' });
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 120) {
+      res.status(400).json({ error: 'Full name is required (2–120 characters).' });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const nameSpam = detectSpamText(cleanName, { minLetters: 2 });
+    if (nameSpam) {
+      res.status(400).json({ error: `Full name rejected: ${nameSpam}` });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 255) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
+    }
+    if (isDisposableEmail(cleanEmail)) {
+      res.status(400).json({ error: 'Disposable email addresses are not allowed.' });
+      return;
+    }
+    if (cleanCollege) {
+      const collegeSpam = detectSpamText(cleanCollege, { minLetters: 2 });
+      if (collegeSpam) {
+        res.status(400).json({ error: `College name rejected: ${collegeSpam}` });
+        return;
+      }
     }
     if (cleanPass.length < 6) {
       res.status(400).json({ error: 'Password must be at least 6 characters.' });
@@ -397,12 +428,25 @@ participantRouter.patch(
   asyncHandler(async (req, res) => {
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(profileUpdateLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many profile updates.',
+      })
+    ) {
+      return;
+    }
 
     const updates = req.body ?? {};
     const patch: Record<string, unknown> = {};
 
     if (typeof updates.name === 'string' && updates.name.trim()) {
       const cleanName = updates.name.trim().slice(0, 120);
+      const nameSpam = detectSpamText(cleanName, { minLetters: 2 });
+      if (nameSpam) {
+        res.status(400).json({ error: `Name rejected: ${nameSpam}` });
+        return;
+      }
       const { firstName, lastName } = splitFullName(cleanName);
       patch.first_name = firstName;
       patch.last_name = lastName;
@@ -414,7 +458,15 @@ participantRouter.patch(
     if (typeof updates.college === 'string') patch.college_name = updates.college.trim().slice(0, 200);
     if (typeof updates.branch === 'string') patch.branch = updates.branch.trim().slice(0, 120);
     if (typeof updates.year === 'string') patch.academic_year = updates.year.trim().slice(0, 60);
-    if (typeof updates.bio === 'string') patch.bio = updates.bio.trim().slice(0, 500);
+    if (typeof updates.bio === 'string') {
+      const cleanBio = updates.bio.trim().slice(0, 500);
+      const bioSpam = detectSpamText(cleanBio);
+      if (bioSpam) {
+        res.status(400).json({ error: `Bio rejected: ${bioSpam}` });
+        return;
+      }
+      patch.bio = cleanBio;
+    }
 
     for (const [prop, col, label] of [
       ['github', 'github_url', 'GitHub'],
@@ -608,6 +660,14 @@ participantRouter.patch(
   asyncHandler(async (req, res) => {
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(teamActionLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many team update requests.',
+      })
+    ) {
+      return;
+    }
 
     const memberRec = await sbSelectSingle<DbTeamMemberRow>(
       'team_members',
@@ -625,16 +685,34 @@ participantRouter.patch(
     const { name, domain, projectName, projectSummary, repoUrl } = req.body ?? {};
     const patch: Record<string, unknown> = {};
     if (typeof name === 'string' && name.trim()) {
-      patch.team_name = name.trim().toUpperCase().slice(0, 150);
+      const cleanName = name.trim().toUpperCase().slice(0, 150);
+      const spamErr = detectSpamText(cleanName, { minLetters: 2 });
+      if (spamErr) {
+        res.status(400).json({ error: `Team name rejected: ${spamErr}` });
+        return;
+      }
+      patch.team_name = cleanName;
     }
     if (typeof domain === 'string' && domain.trim()) {
       patch.domain_theme = domain.trim().toUpperCase().slice(0, 150);
     }
     if (typeof projectName === 'string' && projectName.trim()) {
-      patch.project_name = projectName.trim().toUpperCase().slice(0, 200);
+      const cleanProj = projectName.trim().toUpperCase().slice(0, 200);
+      const spamErr = detectSpamText(cleanProj, { minLetters: 2 });
+      if (spamErr) {
+        res.status(400).json({ error: `Project name rejected: ${spamErr}` });
+        return;
+      }
+      patch.project_name = cleanProj;
     }
     if (typeof projectSummary === 'string') {
-      patch.project_summary = projectSummary.trim().slice(0, 1000);
+      const cleanSum = projectSummary.trim().slice(0, 1000);
+      const spamErr = detectSpamText(cleanSum);
+      if (spamErr) {
+        res.status(400).json({ error: `Project brief rejected: ${spamErr}` });
+        return;
+      }
+      patch.project_summary = cleanSum;
     }
     if (repoUrl !== undefined) {
       const cleanRepo = sanitizeHttpUrl(repoUrl);
@@ -659,13 +737,26 @@ participantRouter.post(
   asyncHandler(async (req, res) => {
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(teamCreateLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many team creations.',
+      })
+    ) {
+      return;
+    }
 
     const [existingMem, existingLed] = await Promise.all([
-      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id`),
+      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id,invite_status`),
       sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${user.user_id}&select=team_id`),
     ]);
     if (existingMem || existingLed) {
-      res.status(409).json({ error: 'You are already part of a registered team.' });
+      res.status(409).json({
+        error:
+          existingMem?.invite_status === 'pending'
+            ? 'Withdraw your pending team join request before creating a new team.'
+            : 'You are already part of a registered team.',
+      });
       return;
     }
 
@@ -673,6 +764,27 @@ participantRouter.post(
     const cleanTeamName = String(name || '').trim().toUpperCase().slice(0, 150);
     if (cleanTeamName.length < 2) {
       res.status(400).json({ error: 'Team name is required (min 2 characters).' });
+      return;
+    }
+    const teamSpam = detectSpamText(cleanTeamName, { minLetters: 2 });
+    if (teamSpam) {
+      res.status(400).json({ error: `Team name rejected: ${teamSpam}` });
+      return;
+    }
+
+    const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase().slice(0, 200);
+    const projectSpam = detectSpamText(cleanProject, { minLetters: 2 });
+    if (projectSpam) {
+      res.status(400).json({ error: `Project name rejected: ${projectSpam}` });
+      return;
+    }
+
+    const cleanSummary = String(projectSummary || 'Registered hackathon build project.')
+      .trim()
+      .slice(0, 1000);
+    const summarySpam = detectSpamText(cleanSummary);
+    if (summarySpam) {
+      res.status(400).json({ error: `Project brief rejected: ${summarySpam}` });
       return;
     }
 
@@ -700,10 +812,6 @@ participantRouter.post(
     const pCode = participantCodeOf(user);
     const cleanName = fullNameOf(user);
     const cleanDomain = String(domain || 'AI & AUTOMATION').trim().toUpperCase().slice(0, 150);
-    const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase().slice(0, 200);
-    const cleanSummary = String(projectSummary || 'Registered hackathon build project.')
-      .trim()
-      .slice(0, 1000);
     const generatedCode = await generateUniqueTeamCode(cleanTeamName);
     const assignedBay = `BAY-${crypto.randomInt(25, 55)} // SECTOR C`;
 
@@ -753,20 +861,33 @@ participantRouter.post(
   asyncHandler(async (req, res) => {
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(teamJoinLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many team join attempts.',
+      })
+    ) {
+      return;
+    }
 
     const [existingMem, existingLed] = await Promise.all([
-      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id`),
+      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id,invite_status`),
       sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${user.user_id}&select=team_id`),
     ]);
     if (existingMem || existingLed) {
-      res.status(409).json({ error: 'You are already part of a registered team.' });
+      res.status(409).json({
+        error:
+          existingMem?.invite_status === 'pending'
+            ? 'You already have a pending join request awaiting Team Lead approval.'
+            : 'You are already part of a registered team.',
+      });
       return;
     }
 
     const { teamCode } = req.body ?? {};
     const cleanCode = String(teamCode || '').trim().toUpperCase();
-    if (!cleanCode) {
-      res.status(400).json({ error: 'Team Code is required.' });
+    if (!cleanCode || cleanCode.length > 40) {
+      res.status(400).json({ error: 'Valid Team Code is required.' });
       return;
     }
 
@@ -776,89 +897,210 @@ participantRouter.post(
       return;
     }
 
-    const cleanEmail = user.email.toLowerCase();
-    const currentMembers = await sbSelect<DbTeamMemberRow>(
-      'team_members',
-      `team_id=eq.${team.team_id}&select=team_member_id,invited_email,user_id,invite_status,member_role`
-    );
-
-    const matchingInvite =
-      currentMembers.find(
-        (m) => m.user_id === null && m.invited_email?.toLowerCase() === cleanEmail
-      ) ?? null;
-
-    if (currentMembers.some((m) => m.user_id === user.user_id)) {
-      res.status(409).json({ error: 'You are already a member of this team.' });
-      return;
-    }
-
-    if (!matchingInvite && team.payment_status === 'Verified') {
+    if (team.payment_status === 'Verified') {
       res.status(403).json({
         error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
       });
       return;
     }
 
+    const cleanEmail = user.email.toLowerCase();
+    const currentMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id,user_id,invite_status,is_leader`
+    );
+
+    const acceptedMembers = currentMembers.filter(
+      (m) => m.invite_status === 'accepted' || m.is_leader
+    );
+    const pendingRequests = currentMembers.filter(
+      (m) => m.invite_status === 'pending' && !m.is_leader
+    );
+
     const teamCap = resolveTeamMemberCap(team);
-    if (!matchingInvite && currentMembers.length >= teamCap) {
+    if (acceptedMembers.length >= teamCap) {
       res.status(400).json({
         error: `Team ${team.team_name} has already reached max capacity (${teamCap} members).`,
+      });
+      return;
+    }
+    if (pendingRequests.length >= MAX_PENDING_JOIN_REQUESTS) {
+      res.status(429).json({
+        error: 'This team already has too many pending join requests awaiting approval.',
       });
       return;
     }
 
     const pCode = participantCodeOf(user);
     const cleanName = fullNameOf(user);
-    if (matchingInvite) {
-      await sbUpdate('team_members', `team_member_id=eq.${matchingInvite.team_member_id}`, {
-        user_id: user.user_id,
-        invite_status: 'accepted',
-        joined_at: new Date().toISOString(),
-        member_code: pCode,
-        member_name: cleanName,
-        member_role: matchingInvite.member_role || 'Core Developer',
-        phone: user.contact_number || '+91 98000 00000',
-        college: user.college_name || 'Tech Institute',
-        branch: user.branch || 'Engineering & Technology',
-      });
-    } else {
-      const [insertedMember] = await sbInsert<DbTeamMemberRow>('team_members', {
-        team_id: team.team_id,
-        user_id: user.user_id,
-        invited_email: cleanEmail,
-        invite_status: 'accepted',
-        joined_at: new Date().toISOString(),
-        member_code: pCode,
-        member_name: cleanName,
-        member_role: 'Core Developer',
-        phone: user.contact_number || '+91 98000 00000',
-        college: user.college_name || 'Tech Institute',
-        branch: user.branch || 'Engineering & Technology',
-        is_leader: false,
-      });
+    await sbInsert<DbTeamMemberRow>('team_members', {
+      team_id: team.team_id,
+      user_id: user.user_id,
+      invited_email: cleanEmail,
+      invite_status: 'pending',
+      joined_at: new Date().toISOString(),
+      member_code: pCode,
+      member_name: cleanName,
+      member_role: 'Core Developer',
+      phone: user.contact_number || '+91 98000 00000',
+      college: user.college_name || 'Tech Institute',
+      branch: user.branch || 'Engineering & Technology',
+      is_leader: false,
+    });
 
-      const membersAfter = await sbSelect<DbTeamMemberRow>(
-        'team_members',
-        `team_id=eq.${team.team_id}&select=team_member_id`
-      );
-      if (membersAfter.length > teamCap) {
-        if (insertedMember) {
-          await sbDelete('team_members', `team_member_id=eq.${insertedMember.team_member_id}`).catch(
-            () => {}
-          );
-        }
-        res.status(409).json({
-          error: `Team ${team.team_name} has already reached max capacity (${teamCap} members).`,
-        });
-        return;
-      }
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.status(202).json({ pendingApproval: true, team: pub.team });
+  })
+);
+
+participantRouter.delete(
+  '/team/join-request',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    if (
+      !consumeLimiter(teamActionLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many requests.',
+      })
+    ) {
+      return;
     }
 
-    const membersNow = await sbSelect<DbTeamMemberRow>(
+    await sbDelete(
       'team_members',
-      `team_id=eq.${team.team_id}&select=team_member_id`
+      `user_id=eq.${user.user_id}&invite_status=eq.pending&is_leader=eq.false`
     );
-    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { team_size: membersNow.length });
+
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ team: pub.team });
+  })
+);
+
+participantRouter.post(
+  '/team/requests/:requestId/approve',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    if (
+      !consumeLimiter(teamActionLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many approval actions.',
+      })
+    ) {
+      return;
+    }
+
+    const requestId = Number.parseInt(paramStr(req.params.requestId), 10);
+    if (!Number.isFinite(requestId) || requestId <= 0) {
+      res.status(400).json({ error: 'Invalid join request ID.' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_leader_id=eq.${user.user_id}&select=*`
+    );
+    if (!team) {
+      res.status(403).json({ error: 'Only the team lead can approve join requests.' });
+      return;
+    }
+    if (team.payment_status === 'Verified') {
+      res.status(403).json({
+        error: 'Team roster is locked after payment verification.',
+      });
+      return;
+    }
+
+    const pendingRow = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `team_member_id=eq.${requestId}&team_id=eq.${team.team_id}&invite_status=eq.pending&is_leader=eq.false&select=*`
+    );
+    if (!pendingRow) {
+      res.status(404).json({ error: 'Pending join request not found.' });
+      return;
+    }
+
+    const teamCap = resolveTeamMemberCap(team);
+    const acceptedBefore = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&invite_status=eq.accepted&select=team_member_id`
+    );
+    if (acceptedBefore.length >= teamCap) {
+      res.status(400).json({
+        error: `Maximum team capacity (${teamCap} members) reached.`,
+      });
+      return;
+    }
+
+    await sbUpdate('team_members', `team_member_id=eq.${requestId}`, {
+      invite_status: 'accepted',
+      joined_at: new Date().toISOString(),
+    });
+
+    const acceptedAfter = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&invite_status=eq.accepted&select=team_member_id`
+    );
+    if (acceptedAfter.length > teamCap) {
+      await sbUpdate('team_members', `team_member_id=eq.${requestId}`, {
+        invite_status: 'pending',
+      }).catch(() => {});
+      res.status(409).json({
+        error: `Maximum team capacity (${teamCap} members) reached.`,
+      });
+      return;
+    }
+
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, {
+      team_size: acceptedAfter.length,
+    });
+
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ team: pub.team });
+  })
+);
+
+participantRouter.post(
+  '/team/requests/:requestId/reject',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    if (
+      !consumeLimiter(teamActionLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many rejection actions.',
+      })
+    ) {
+      return;
+    }
+
+    const requestId = Number.parseInt(paramStr(req.params.requestId), 10);
+    if (!Number.isFinite(requestId) || requestId <= 0) {
+      res.status(400).json({ error: 'Invalid join request ID.' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_leader_id=eq.${user.user_id}&select=*`
+    );
+    if (!team) {
+      res.status(403).json({ error: 'Only the team lead can reject join requests.' });
+      return;
+    }
+
+    const deleted = await sbDelete<DbTeamMemberRow>(
+      'team_members',
+      `team_member_id=eq.${requestId}&team_id=eq.${team.team_id}&invite_status=eq.pending&is_leader=eq.false`
+    );
+    if (deleted.length === 0) {
+      res.status(404).json({ error: 'Pending join request not found.' });
+      return;
+    }
 
     sseHub.broadcastGlobalSync('teams');
     const pub = (await buildParticipantDashboardPayload(user.user_id))!;
@@ -871,107 +1113,9 @@ participantRouter.post(
   asyncHandler(async (req, res) => {
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
-
-    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
-      'team_members',
-      `user_id=eq.${user.user_id}&select=*`
-    );
-    if (!myMembership) {
-      res.status(404).json({ error: 'Team record not found.' });
-      return;
-    }
-    if (!myMembership.is_leader) {
-      res.status(403).json({ error: 'Only the team leader can invite or add team members.' });
-      return;
-    }
-
-    const team = await sbSelectSingle<DbTeamRow>(
-      'teams',
-      `team_id=eq.${myMembership.team_id}&select=*`
-    );
-    if (!team) {
-      res.status(404).json({ error: 'Team record not found.' });
-      return;
-    }
-    if (team.payment_status === 'Verified') {
-      res.status(403).json({
-        error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
-      });
-      return;
-    }
-
-    const maxAllowed = resolveTeamMemberCap(team);
-    const existingMembers = await sbSelect<DbTeamMemberRow>(
-      'team_members',
-      `team_id=eq.${myMembership.team_id}&select=team_member_id,invited_email`
-    );
-
-    const { name, role, email } = req.body ?? {};
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      res.status(400).json({ error: 'Valid name and email are required.' });
-      return;
-    }
-
-    if (existingMembers.some((m) => m.invited_email?.toLowerCase() === cleanEmail)) {
-      res.status(409).json({ error: 'This participant email is already on your team roster.' });
-      return;
-    }
-
-    if (existingMembers.length >= maxAllowed) {
-      res.status(400).json({
-        error: `Maximum team capacity (${maxAllowed} members) reached.`,
-      });
-      return;
-    }
-
-    const memberCode = `HU27-P-${crypto.randomInt(1000, 9999)}`;
-    const [insertedMember] = await sbInsert<DbTeamMemberRow>('team_members', {
-      team_id: team.team_id,
-      invited_email: cleanEmail,
-      invite_status: 'pending',
-      member_code: memberCode,
-      member_name: String(name).trim().slice(0, 120),
-      member_role: String(role || 'Core Developer').trim().slice(0, 120),
-      college: user.college_name || '',
-      branch: user.branch || 'Engineering & Technology',
-      is_leader: false,
-    });
-
-    const membersAfter = await sbSelect<DbTeamMemberRow>(
-      'team_members',
-      `team_id=eq.${team.team_id}&select=team_member_id`
-    );
-    if (membersAfter.length > maxAllowed) {
-      if (insertedMember) {
-        await sbDelete('team_members', `team_member_id=eq.${insertedMember.team_member_id}`).catch(
-          () => {}
-        );
-      }
-      res.status(409).json({
-        error: `Maximum team capacity (${maxAllowed} members) reached.`,
-      });
-      return;
-    }
-    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { team_size: membersAfter.length });
-
-    const originHeader =
-      typeof req.headers.origin === 'string' ? sanitizeHttpUrl(req.headers.origin) : null;
-    const { gmailComposeUrl, mailtoUrl } = buildTeamGmailInviteUrls({
-      toEmail: cleanEmail,
-      teamName: team.team_name,
-      teamCode: teamCodeOf(team),
-      leaderName: fullNameOf(user),
-      memberName: String(name).trim(),
-      portalUrl: originHeader ?? undefined,
-    });
-
-    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
-    res.status(201).json({
-      team: pub.team,
-      teamCode: teamCodeOf(team),
-      gmailComposeUrl,
-      mailtoUrl,
+    res.status(410).json({
+      error:
+        'Direct email invitations are currently disabled. Share your Team Code so teammates can request to join from the My Team page.',
     });
   })
 );
@@ -1088,11 +1232,12 @@ participantRouter.post(
       return;
     }
 
-    const rateCheck = paymentSubmitLimiter.consume(req, `team:${myMembership.team_id}`);
-    if (!rateCheck.allowed) {
-      res.status(429).json({
-        error: `Too many payment submissions for this team. Retry in ${rateCheck.retryAfterSec}s.`,
-      });
+    if (
+      !consumeLimiter(paymentSubmitLimiter, req, res, {
+        suffix: `team:${myMembership.team_id}`,
+        message: 'Too many payment submissions for this team.',
+      })
+    ) {
       return;
     }
 
@@ -1110,8 +1255,33 @@ participantRouter.post(
       res.status(404).json({ error: 'Team record not found.' });
       return;
     }
+    if (team.payment_status === 'Verified') {
+      res.status(409).json({ error: 'Team payment has already been verified.' });
+      return;
+    }
 
     const ref = String(transactionRef).trim().toUpperCase().slice(0, 100);
+    const refSpam = detectSpamText(ref);
+    if (refSpam) {
+      res.status(400).json({ error: `Transaction reference rejected: ${refSpam}` });
+      return;
+    }
+
+    const existingTeamPays = await sbSelect<DbPaymentRow>(
+      'payments',
+      `team_id=eq.${team.team_id}&select=payment_id,utr_number,verification_status`
+    );
+    if (existingTeamPays.some((p) => p.utr_number?.toUpperCase() === ref)) {
+      res.status(409).json({ error: 'This transaction reference has already been submitted.' });
+      return;
+    }
+    if (existingTeamPays.filter((p) => p.verification_status === 'pending').length >= 3) {
+      res.status(429).json({
+        error: 'You already have pending payment submissions awaiting verification.',
+      });
+      return;
+    }
+
     const payCode = `PAY-${crypto.randomInt(200, 9999)}`;
 
     await sbInsert('payments', {
@@ -1269,21 +1439,39 @@ participantRouter.post(
 participantRouter.post(
   '/contact',
   asyncHandler(async (req, res) => {
-    const rateCheck = supportLimiter.check(req);
-    if (!rateCheck.allowed) {
-      res.status(429).json({
-        error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.`,
-      });
-      return;
-    }
-    supportLimiter.recordFailure(req);
-
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(supportLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many support submissions.',
+      })
+    ) {
+      return;
+    }
 
     const { subject, category, message } = req.body ?? {};
-    if (!subject || !message) {
+    const cleanSubject = String(subject || '').trim().slice(0, 200);
+    const cleanMessage = String(message || '').trim().slice(0, 2000);
+    if (!cleanSubject || !cleanMessage) {
       res.status(400).json({ error: 'Subject and message are required.' });
+      return;
+    }
+    const subjSpam = detectSpamText(cleanSubject, { minLetters: 2 });
+    const msgSpam = detectSpamText(cleanMessage, { minLetters: 2 });
+    if (subjSpam || msgSpam) {
+      res.status(400).json({ error: subjSpam || msgSpam || 'Invalid support submission.' });
+      return;
+    }
+
+    const openContacts = await sbSelect<{ id: number }>(
+      'contact_messages',
+      `user_id=eq.${user.user_id}&status=neq.Resolved&select=id`
+    );
+    if (openContacts.length >= 5) {
+      res.status(429).json({
+        error: 'You have reached the limit of 5 open support tickets. Wait for resolution.',
+      });
       return;
     }
 
@@ -1303,9 +1491,9 @@ participantRouter.post(
       participant_code: participantCodeOf(user),
       sender_name: fullNameOf(user).toUpperCase(),
       team_name: team?.team_name ?? 'TEAM',
-      subject: String(subject).trim().slice(0, 200),
+      subject: cleanSubject,
       category: String(category || 'General').slice(0, 60),
-      message: String(message).trim().slice(0, 2000),
+      message: cleanMessage,
       status: 'Open',
       is_read: false,
       created_at_label: nowLabel,
@@ -1334,21 +1522,37 @@ participantRouter.post(
 participantRouter.post(
   '/requests',
   asyncHandler(async (req, res) => {
-    const rateCheck = supportLimiter.check(req);
-    if (!rateCheck.allowed) {
-      res.status(429).json({
-        error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.`,
-      });
-      return;
-    }
-    supportLimiter.recordFailure(req);
-
     const user = await requireParticipantAuth(req, res);
     if (!user) return;
+    if (
+      !consumeLimiter(supportLimiter, req, res, {
+        suffix: `u:${user.user_id}`,
+        message: 'Too many request submissions.',
+      })
+    ) {
+      return;
+    }
 
     const { category, message } = req.body ?? {};
-    if (!message || String(message).trim().length < 5) {
+    const cleanMessage = String(message || '').trim().slice(0, 2000);
+    if (!cleanMessage || cleanMessage.length < 5) {
       res.status(400).json({ error: 'Please describe your request (minimum 5 characters).' });
+      return;
+    }
+    const reqSpam = detectSpamText(cleanMessage, { minLetters: 2 });
+    if (reqSpam) {
+      res.status(400).json({ error: `Request rejected: ${reqSpam}` });
+      return;
+    }
+
+    const pendingReqs = await sbSelect<{ id: number }>(
+      'participant_requests',
+      `user_id=eq.${user.user_id}&status=eq.New&select=id`
+    );
+    if (pendingReqs.length >= 5) {
+      res.status(429).json({
+        error: 'You have reached the limit of 5 active organizer requests.',
+      });
       return;
     }
 
@@ -1373,7 +1577,7 @@ participantRouter.post(
       team_id: team?.team_id ?? null,
       team_name: team?.team_name ?? 'TEAM',
       category: String(category || 'General Request').slice(0, 80),
-      message: String(message).trim().slice(0, 2000),
+      message: cleanMessage,
       status: 'New',
       submitted_at_label: nowLabel,
     });

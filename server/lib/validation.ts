@@ -1,5 +1,58 @@
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  '10minutemail.com',
+  '10minutemail.net',
+  'dispostable.com',
+  'fakeinbox.com',
+  'getnada.com',
+  'guerrillamail.com',
+  'guerrillamail.info',
+  'guerrillamail.net',
+  'guerrillamail.org',
+  'maildrop.cc',
+  'mailinator.com',
+  'mintemail.com',
+  'sharklasers.com',
+  'temp-mail.org',
+  'tempmail.com',
+  'throwawaymail.com',
+  'trashmail.com',
+  'yopmail.com',
+]);
+
+export function isDisposableEmail(email: string): boolean {
+  const domain = String(email || '').trim().toLowerCase().split('@')[1] || '';
+  return DISPOSABLE_EMAIL_DOMAINS.has(domain);
+}
+
+/**
+ * Basic heuristic guard against dummy/bot payloads (control bytes, repeated filler chars,
+ * and symbol/digit-only strings in name or message fields).
+ */
+export function detectSpamText(
+  raw: string,
+  options: { minLetters?: number; maxRepeatRun?: number } = {}
+): string | null {
+  const text = String(raw || '').trim();
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text)) {
+    return 'Input contains invalid control characters.';
+  }
+  const maxRepeat = options.maxRepeatRun ?? 10;
+  const repeatRegex = new RegExp(`(.)\\1{${maxRepeat},}`, 'i');
+  if (repeatRegex.test(text)) {
+    return 'Input looks like repeated filler text.';
+  }
+  const minLetters = options.minLetters ?? 0;
+  if (minLetters > 0) {
+    const letterCount = (text.match(/[a-zA-Z]/g) || []).length;
+    if (letterCount < minLetters) {
+      return `Input must contain at least ${minLetters} alphabetic characters.`;
+    }
+  }
+  return null;
+}
+
 export function sanitizeHttpUrl(raw: unknown, maxLen = 300): string | null {
   if (raw === undefined || raw === null) return '';
   const trimmed = String(raw).trim();

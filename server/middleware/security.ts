@@ -3,7 +3,7 @@ import zlib from 'node:zlib';
 import cors from 'cors';
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
-import { createSlidingRateLimiter } from '../lib/rateLimit.js';
+import { createSlidingRateLimiter, type RateLimitResult } from '../lib/rateLimit.js';
 
 export const corsMiddleware = cors({
   origin: env.corsOrigins.length > 0 ? env.corsOrigins : false,
@@ -13,15 +13,46 @@ export const corsMiddleware = cors({
 // Global API burst limiter: 240 requests / min / IP (protects against floods while allowing normal dashboard + asset traffic)
 export const globalApiLimiter = createSlidingRateLimiter(240, 60 * 1000, 20_000);
 export const gatewayLoginLimiter = createSlidingRateLimiter(10, 15 * 60 * 1000);
+export const signupLimiter = createSlidingRateLimiter(15, 15 * 60 * 1000);
+export const signupBurstLimiter = createSlidingRateLimiter(4, 15 * 1000);
 export const adminLoginLimiter = createSlidingRateLimiter(5, 15 * 60 * 1000);
 export const volunteerLoginLimiter = createSlidingRateLimiter(8, 15 * 60 * 1000);
 export const participantLoginLimiter = createSlidingRateLimiter(10, 15 * 60 * 1000);
-export const registerLimiter = createSlidingRateLimiter(8, 15 * 60 * 1000);
+export const registerLimiter = createSlidingRateLimiter(15, 15 * 60 * 1000);
 export const passwordChangeLimiter = createSlidingRateLimiter(5, 15 * 60 * 1000);
-export const paymentSubmitLimiter = createSlidingRateLimiter(6, 60 * 60 * 1000);
-export const supportLimiter = createSlidingRateLimiter(15, 15 * 60 * 1000);
+export const paymentSubmitLimiter = createSlidingRateLimiter(5, 60 * 60 * 1000);
+export const supportLimiter = createSlidingRateLimiter(6, 15 * 60 * 1000);
+export const teamCreateLimiter = createSlidingRateLimiter(3, 60 * 60 * 1000);
+export const teamJoinLimiter = createSlidingRateLimiter(8, 15 * 60 * 1000);
+export const teamActionLimiter = createSlidingRateLimiter(25, 15 * 60 * 1000);
+export const profileUpdateLimiter = createSlidingRateLimiter(20, 15 * 60 * 1000);
 export const uploadLimiter = createSlidingRateLimiter(20, 15 * 60 * 1000);
 export const checkinLimiter = createSlidingRateLimiter(120, 60 * 1000);
+
+type LimiterInstance = ReturnType<typeof createSlidingRateLimiter>;
+
+export function consumeLimiter(
+  limiter: LimiterInstance,
+  req: Request,
+  res: Response,
+  options: { suffix?: string; message?: string; limit?: number } = {}
+): boolean {
+  const result: RateLimitResult = limiter.consume(req, options.suffix);
+  if (options.limit !== undefined) {
+    res.setHeader('X-RateLimit-Limit', String(options.limit));
+  }
+  res.setHeader('X-RateLimit-Remaining', String(result.remaining));
+  res.setHeader('X-RateLimit-Reset', String(result.resetAtUnixSec));
+  if (!result.allowed) {
+    res.setHeader('Retry-After', String(result.retryAfterSec));
+    const msg = options.message || 'Too many requests.';
+    res.status(429).json({
+      error: `${msg} Retry in ${result.retryAfterSec}s.`,
+    });
+    return false;
+  }
+  return true;
+}
 
 export function securityHeadersAndCsrfMiddleware(
   req: Request,
