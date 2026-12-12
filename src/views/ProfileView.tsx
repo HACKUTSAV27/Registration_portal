@@ -34,8 +34,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     github: participant.github,
     linkedin: participant.linkedin,
     portfolio: participant.portfolio,
-    tShirtSize: participant.tShirtSize,
-    dietaryPreference: participant.dietaryPreference,
     bio: participant.bio,
   });
   const [saving, setSaving] = useState(false);
@@ -56,8 +54,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       github: participant.github,
       linkedin: participant.linkedin,
       portfolio: participant.portfolio,
-      tShirtSize: participant.tShirtSize,
-      dietaryPreference: participant.dietaryPreference,
       bio: participant.bio,
     });
   }, [participant]);
@@ -282,56 +278,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          <div className="hu-three-col">
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                GITHUB URL
-              </label>
-              <input
-                className="hu-input"
-                value={form.github}
-                onChange={(e) => setForm((f) => ({ ...f, github: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                T-SHIRT SIZE
-              </label>
-              <select
-                className="hu-select"
-                value={form.tShirtSize}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, tShirtSize: e.target.value as Participant['tShirtSize'] }))
-                }
-              >
-                {(['S', 'M', 'L', 'XL', 'XXL'] as const).map((sz) => (
-                  <option key={sz} value={sz}>
-                    {sz}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
-                DIETARY PREFERENCE
-              </label>
-              <select
-                className="hu-select"
-                value={form.dietaryPreference}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    dietaryPreference: e.target.value as Participant['dietaryPreference'],
-                  }))
-                }
-              >
-                {(['Veg', 'Non-Veg', 'Vegan', 'Jain'] as const).map((diet) => (
-                  <option key={diet} value={diet}>
-                    {diet}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '6px' }}>
+              GITHUB URL
+            </label>
+            <input
+              className="hu-input"
+              value={form.github}
+              onChange={(e) => setForm((f) => ({ ...f, github: e.target.value }))}
+            />
           </div>
 
           <div>

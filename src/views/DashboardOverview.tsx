@@ -44,7 +44,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
 
@@ -199,11 +199,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         </div>
 
-        {/* Centerpiece: Signature Clockwise Mouse-Proximity Circular Countdown embedded in background */}
+        {/* Centerpiece: Server-Synced Shared Event Timer inside AnimatedMotionCircle */}
         <div className="hu-hero-center hu-countdown-stage">
           <AnimatedMotionCircle
+            mode={eventTimer ? 'eventTimer' : 'registration'}
+            eventTimer={eventTimer}
+            clockSkewMs={clockSkewMs}
             registrationOpenISO={eventConfig.registrationOpenISO}
             registrationCloseISO={eventConfig.registrationCloseISO}
+            headingText="HACKUTSAV '27"
           />
         </div>
 

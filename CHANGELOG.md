@@ -7,6 +7,19 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-12
+- **Removed T-Shirt Size & Dietary Preference Fields (UI, API, & DB Migration)**:
+  - Removed `tShirtSize` and `dietaryPreference` inputs and state from `src/views/ProfileView.tsx` and `src/types/dashboard.ts`.
+  - Removed `t_shirt_size` and `dietary_preference` from `DbUserRow`, `buildParticipantDashboardPayload` (`server/data/supabaseStore.ts`), `POST /api/auth/register` & `PATCH /api/participant` (`server/routes/participant.ts`), and `POST /api/checkin/inspect` (`server/routes/volunteer.ts`).
+  - Added `supabase/migrations/003_drop_dietary_and_tshirt.sql` (`ALTER TABLE users DROP COLUMN IF EXISTS t_shirt_size, DROP COLUMN IF EXISTS dietary_preference;`).
+- **Synced Participant Dashboard Clock with Volunteer & Admin Event Timer**:
+  - Updated `<AnimatedMotionCircle />` in `src/views/DashboardOverview.tsx` to use `mode={eventTimer ? 'eventTimer' : 'registration'}` with `eventTimer` and `clockSkewMs` (and `250ms` tick interval) so the participant centerpiece clock stays synchronized with the Volunteer and Admin portals via `/api/timer` and `/api/events`.
+- **Removed Food Schedule Page & Updated About Page Venue**:
+  - Removed `src/views/FoodScheduleView.tsx`, the `'food'` `NavSection` entry (`src/types/dashboard.ts`), the `Food Schedule` sidebar navigation item (`src/components/DashboardSidebar.tsx`), and the `activeNav === 'food'` view mount (`src/App.tsx`).
+  - Updated `venue` in `src/config/aboutPage.config.ts` to **Sri Chandrasekharendra Saraswathi Viswa Mahavidyalaya (SCSVMV)** (`Sri Jayendra Saraswathi Street, Enathur, Kanchipuram - 631561, Tamil Nadu, India`) with `https://maps.app.goo.gl/finGPUSzaLfEfLVS6` and an embedded Google Maps preview URL (`https://www.google.com` allowed in `frame-src` CSP in `server/middleware/security.ts`).
+- **Integrated Repo About Page (`AboutPage.tsx`)**:
+  - Pulled `src/views/AboutPage.tsx` from `origin/main` into `supabase-portal`.
+  - Added the missing `src/config/aboutPage.config.ts` (prizes, Day 01/02 schedule, meal timings, venue details, and sponsors) and `src/styles/about.css` matching every selector & Obsidian/Crimson/Metallic styling token.
+  - Updated `src/views/AboutView.tsx` to render `AboutPage` seamlessly inside the Participant Dashboard `About` tab, and wired the standalone `/about` route in `src/App.tsx`.
 - **Team-Lead Member Removal & Admin Volunteer/Participant Monitoring + Removal**:
   - Added `DELETE /api/team/members/:memberId` in `server/routes/participant.ts`, plus `REMOVE MEMBER` (with 2-step confirmation) in `TeamView.tsx`, `api.ts`, and `App.tsx`, allowing the Team Lead to remove non-leader members before payment verification while keeping the leader protected (`400`) and verified-payment rosters locked (`403`).
   - Added `DELETE /api/admin/participants/:id` and `DELETE /api/admin/volunteers/:id` in `server/routes/admin.ts` with safe session revocation, avatar cleanup, FK child cleanup, and automatic team-leadership transfer or empty-team cleanup when deleting a Team Lead.

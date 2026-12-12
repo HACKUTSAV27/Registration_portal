@@ -381,8 +381,6 @@ volunteerRouter.post(
         name: fullNameOf(user),
         avatarUrl: resolveAvatarUrl(user),
         checkInStatus: user.check_in_status,
-        dietaryPreference: user.dietary_preference,
-        tShirtSize: user.t_shirt_size,
         college: user.college_name || '',
       },
       team: team

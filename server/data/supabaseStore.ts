@@ -331,8 +331,6 @@ export interface DbUserRow {
   github_url: string;
   linkedin_url: string;
   portfolio_url: string;
-  t_shirt_size: string;
-  dietary_preference: string;
   skills: string[];
   bio: string;
   check_in_status: string;
@@ -1217,12 +1215,6 @@ export async function buildParticipantDashboardPayload(
     github: user.github_url || '',
     linkedin: user.linkedin_url || '',
     portfolio: user.portfolio_url || '',
-    tShirtSize: (['S', 'M', 'L', 'XL', 'XXL'].includes(user.t_shirt_size)
-      ? user.t_shirt_size
-      : 'L') as Participant['tShirtSize'],
-    dietaryPreference: (['Veg', 'Non-Veg', 'Vegan', 'Jain'].includes(user.dietary_preference)
-      ? user.dietary_preference
-      : 'Veg') as Participant['dietaryPreference'],
     skills: Array.isArray(user.skills) ? user.skills : [],
     avatarUrl: resolveAvatarUrl(user, true),
     hasCustomAvatar: Boolean(user.has_custom_avatar),

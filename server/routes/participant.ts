@@ -227,8 +227,6 @@ participantRouter.post(
         .toUpperCase(),
       branch: cleanBranch,
       academic_year: cleanYear,
-      t_shirt_size: 'L',
-      dietary_preference: 'Veg',
       skills: ['Full-Stack', 'Innovation'],
       bio: 'Registered HackUtsav 27 participant.',
       check_in_status: 'Not Checked In',
@@ -483,20 +481,6 @@ participantRouter.patch(
       }
     }
 
-    if (updates.tShirtSize !== undefined) {
-      if (!['S', 'M', 'L', 'XL', 'XXL'].includes(updates.tShirtSize)) {
-        res.status(400).json({ error: 'Invalid T-shirt size.' });
-        return;
-      }
-      patch.t_shirt_size = updates.tShirtSize;
-    }
-    if (updates.dietaryPreference !== undefined) {
-      if (!['Veg', 'Non-Veg', 'Vegan', 'Jain'].includes(updates.dietaryPreference)) {
-        res.status(400).json({ error: 'Invalid dietary preference.' });
-        return;
-      }
-      patch.dietary_preference = updates.dietaryPreference;
-    }
     if (updates.skills !== undefined) {
       if (!Array.isArray(updates.skills)) {
         res.status(400).json({ error: 'Skills must be an array of strings.' });

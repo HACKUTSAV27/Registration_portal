@@ -14,11 +14,11 @@ import type {
 } from './types/dashboard';
 import type { TeamTicketData } from './types/tickets';
 import { AdminPortal } from './views/admin/AdminPortal';
+import { AboutPage } from './views/AboutPage';
 import { AboutView } from './views/AboutView';
 import { AnnouncementsView } from './views/AnnouncementsView';
 import { ContactView } from './views/ContactView';
 import { DashboardOverview } from './views/DashboardOverview';
-import { FoodScheduleView } from './views/FoodScheduleView';
 import { GatewayAuthView } from './views/GatewayAuthView';
 import { LandingPageView } from './views/LandingPageView';
 import { ParticipantAuthView } from './views/ParticipantAuthView';
@@ -255,6 +255,18 @@ export const App: React.FC = () => {
     await api.logout();
     await resetToGatewayLogin(false);
   };
+
+  if (routePath === '/about') {
+    return (
+      <>
+        <GlobalBackground />
+        <AboutPage
+          onBackHome={() => navigateRoute('/')}
+          onRegister={() => navigateRoute('/participant/login')}
+        />
+      </>
+    );
+  }
 
   if (isAdminRoute) {
     return (
@@ -571,17 +583,6 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeNav === 'food' && (
-            <FoodScheduleView
-              foodSchedule={data.foodSchedule}
-              participant={data.participant}
-              onToggleConfirm={async (id) => {
-                const res = await api.toggleFoodConfirm(id);
-                setData((prev) => (prev ? { ...prev, foodSchedule: res.foodSchedule } : prev));
-              }}
-            />
-          )}
-
           {activeNav === 'announcements' && (
             <AnnouncementsView
               announcements={data.announcements}
@@ -615,7 +616,10 @@ export const App: React.FC = () => {
           )}
 
           {activeNav === 'about' && (
-            <AboutView onBackToDashboard={() => setActiveNav('dashboard')} />
+            <AboutView
+              onBackToDashboard={() => setActiveNav('dashboard')}
+              onGoRegister={() => setActiveNav('team')}
+            />
           )}
         </DashboardLayout>
       )}

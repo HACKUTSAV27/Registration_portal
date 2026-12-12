@@ -20,7 +20,6 @@ export type NavSection =
   | 'ticket'
   | 'payment'
   | 'schedule'
-  | 'food'
   | 'announcements'
   | 'contact'
   | 'about';
@@ -52,8 +51,6 @@ export interface Participant {
   github: string;
   linkedin: string;
   portfolio: string;
-  tShirtSize: 'S' | 'M' | 'L' | 'XL' | 'XXL';
-  dietaryPreference: 'Veg' | 'Non-Veg' | 'Vegan' | 'Jain';
   skills: string[];
   avatarUrl: string;
   hasCustomAvatar?: boolean;

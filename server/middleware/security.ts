@@ -78,7 +78,7 @@ export function securityHeadersAndCsrfMiddleware(
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://lh3.googleusercontent.com",
       "connect-src 'self' https://accounts.google.com",
-      "frame-src https://accounts.google.com",
+      "frame-src https://accounts.google.com https://www.google.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
