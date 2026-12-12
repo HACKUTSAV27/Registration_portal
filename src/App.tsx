@@ -21,6 +21,7 @@ import { ContactView } from './views/ContactView';
 import { DashboardOverview } from './views/DashboardOverview';
 import { GatewayAuthView } from './views/GatewayAuthView';
 import { LandingPageView } from './views/LandingPageView';
+import { PublicLandingPage } from './views/PublicLandingPage';
 import { ParticipantAuthView } from './views/ParticipantAuthView';
 import { PaymentView } from './views/PaymentView';
 import { ProfileView } from './views/ProfileView';
@@ -31,6 +32,7 @@ import { VolunteerPortal } from './views/volunteer/VolunteerPortal';
 
 export const App: React.FC = () => {
   const [routePath, setRoutePath] = useState<string>(() => window.location.pathname || '/');
+  const isPublicLandingRoute = routePath === '/' || routePath === '';
   const isVolunteerRoute = routePath.startsWith('/volunteer') || routePath.startsWith('/crew');
   const isAdminRoute = routePath.startsWith('/admin');
   const isParticipantLoginRoute = routePath === '/participant/login';
@@ -81,7 +83,7 @@ export const App: React.FC = () => {
       setGatewayAccount(res.account ?? null);
       setGatewayRole(nextRole);
       setLandingOnly(isLanding);
-      if (authed && isLanding && !routePath.startsWith('/admin')) {
+      if (authed && isLanding && !routePath.startsWith('/admin') && routePath !== '/' && routePath !== '/about') {
         navigateRoute('/landing');
       } else if (authed && !isLanding && routePath === '/landing' && nextRole === 'volunteer') {
         navigateRoute('/volunteer');
@@ -102,13 +104,14 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!gatewayChecked || !gatewayAuthenticated) return;
+    if (routePath === '/' || routePath === '' || routePath === '/about') return;
     if (landingOnly && !isAdminRoute) {
       if (routePath !== '/landing') {
         navigateRoute('/landing');
       }
       return;
     }
-    if (routePath === '/' || routePath === '') {
+    if (routePath === '/login') {
       navigateRoute(defaultRouteForRole(gatewayRole, landingOnly));
     }
   }, [gatewayChecked, gatewayAuthenticated, gatewayRole, landingOnly, routePath]);
@@ -256,13 +259,29 @@ export const App: React.FC = () => {
     await resetToGatewayLogin(false);
   };
 
+  if (isPublicLandingRoute) {
+    return (
+      <PublicLandingPage
+        authenticated={gatewayAuthenticated}
+        roleLabel={gatewayRole}
+        onGoLogin={() => navigateRoute('/login')}
+        onGoPortal={() => navigateRoute(defaultRouteForRole(gatewayRole, landingOnly))}
+        onGoAbout={() => navigateRoute('/about')}
+      />
+    );
+  }
+
   if (routePath === '/about') {
     return (
       <>
         <GlobalBackground />
         <AboutPage
           onBackHome={() => navigateRoute('/')}
-          onRegister={() => navigateRoute('/participant/login')}
+          onRegister={() =>
+            navigateRoute(
+              gatewayAuthenticated ? defaultRouteForRole(gatewayRole, landingOnly) : '/login'
+            )
+          }
         />
       </>
     );

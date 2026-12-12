@@ -58,12 +58,30 @@ publicRouter.get(
   '/event/home',
   asyncHandler(async (_req, res) => {
     await bootstrapSupabaseStore();
-    const [cfg, timer] = await Promise.all([getEventConfig(), getLiveEventTimer()]);
-    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    const [cfg, timer, scheduleRows] = await Promise.all([
+      getEventConfig(),
+      getLiveEventTimer(),
+      getCachedScheduleRows(),
+    ]);
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     res.json({
       eventConfig: cfg.config,
       eventTimer: timer,
       feePerTeam: cfg.feePerTeam,
+      organizers: cfg.organizers,
+      schedule: scheduleRows.map((s) => ({
+        id: s.schedule_code,
+        day: s.day_label,
+        dateLabel: s.date_label,
+        time: s.time_label,
+        endTime: s.end_time ?? undefined,
+        title: s.title,
+        description: s.description,
+        venue: s.venue,
+        category: s.category,
+        progress: s.progress,
+        bookmarked: false,
+      })),
     });
   })
 );

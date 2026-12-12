@@ -91,7 +91,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               }}
             >
               24 Hours of Autonomous Software Engineering, Rapid Prototyping, and Hardware Innovation
-              — 19 February 2027 · Prize Pool ₹24,000/-.
+              — 19 February 2027 · Prize Pool ₹50,000/-.
             </p>
 
             <div
@@ -151,7 +151,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               PRIZE POOL
             </div>
             <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: '6px' }}>
-              ₹24,000/-
+              ₹50,000/-
             </div>
             <div style={{ fontSize: '0.68rem', color: '#99969A', marginTop: '4px' }}>
               Multiple Innovation Tracks &amp; Awards

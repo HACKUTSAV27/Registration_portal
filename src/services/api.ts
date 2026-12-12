@@ -4,8 +4,10 @@ import type {
   Announcement,
   ContactTicket,
   DashboardPayload,
+  EventConfig,
   FoodItem,
   GatewayAccountInfo,
+  OrganizerContact,
   Participant,
   ParticipantRequest,
   PaymentInfo,
@@ -85,7 +87,18 @@ export interface GatewayAuthResponse {
   account: GatewayAccountInfo | null;
 }
 
+export interface PublicHomePayload {
+  eventConfig: EventConfig;
+  eventTimer: SharedEventTimer;
+  feePerTeam: number;
+  organizers: OrganizerContact[];
+  schedule: ScheduleItem[];
+}
+
 export const api = {
+  // ---------------- PUBLIC LANDING / HOME ----------------
+  getPublicHome: () => request<PublicHomePayload>('/api/event/home'),
+
   // ---------------- PORTAL ENTRY GATEWAY ----------------
   getGatewayConfig: () => request<GatewayConfigResponse>('/api/gateway/config'),
 

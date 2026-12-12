@@ -56,7 +56,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
             HACKUTSAV &apos;27
           </h1>
           <div style={{ fontSize: '0.72rem', color: '#99969A', letterSpacing: '0.14em' }}>
-            19 FEBRUARY 2027 · 24 HRS - 24,000/-
+            19 FEBRUARY 2027 · 24 HRS - 50,000/-
           </div>
         </div>
 

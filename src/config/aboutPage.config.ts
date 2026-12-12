@@ -70,9 +70,9 @@ export const aboutPageConfig: AboutPageConfig = {
     mapPreviewEmbedUrl: 'https://www.google.com/maps?q=12.8601799,79.7303437&z=16&output=embed',
   },
   prizes: {
-    first: { label: 'First Place // Grand Champion', amount: 12000 },
-    second: { label: 'Second Place // Runner-Up', amount: 7000 },
-    third: { label: 'Third Place // Innovation Award', amount: 5000 },
+    first: { label: 'First Place // Grand Champion', amount: 24000 },
+    second: { label: 'Second Place // Runner-Up', amount: 16000 },
+    third: { label: 'Third Place // Innovation Award', amount: 10000 },
   },
   schedule: {
     show: true,
@@ -99,7 +99,7 @@ export const aboutPageConfig: AboutPageConfig = {
           { time: '07:45 AM', title: 'Early Morning Breakfast & Espresso Deck', type: 'food', mealName: 'Day 02 Breakfast' },
           { time: '09:00 AM', title: 'Code Freeze & Final Submission Portal Lock', type: 'coding' },
           { time: '10:45 AM', title: 'Top Squad Pitch Finals & Live Jury Demos', type: 'event' },
-          { time: '01:30 PM', title: 'Closing Valedictory & ₹24,000/- Bounty Awards', type: 'event' },
+          { time: '01:30 PM', title: 'Closing Valedictory & ₹50,000/- Bounty Awards', type: 'event' },
         ],
       },
     ],

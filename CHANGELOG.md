@@ -7,6 +7,17 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-12
+- **Updated Prize Pool Across Entire Website & Database (`₹50,000` Pool)**:
+  - Updated `src/config/aboutPage.config.ts` (`first: 24000`, `second: 16000`, `third: 10000`, totaling `₹50,000`, plus closing ceremony description) — dynamically reflected on `PublicLandingPage.tsx` and `AboutPage.tsx`.
+  - Updated `DashboardOverview.tsx` (bound to `eventConfig?.prizeHighlight` with `'24 HRS - 50,000/-'` fallback), `EntryPortalPage.tsx`, `LandingPageView.tsx`, and hero tagline on `PublicLandingPage.tsx`.
+  - Updated seed defaults in `server/data/supabaseStore.ts`, added `supabase/migrations/004_update_prize_pool_50000.sql`, and synced live `event_config`, `event_schedule`, and `announcements` rows in Supabase.
+- **Redesigned Primary Landing Page (`PublicLandingPage`) in Obsidian/Crimson/Metallic HUD Theme**:
+  - Replaced the conflicting `landing-page-main` CSS overrides (`!important` stacks and overlapping fixed `.event-countdown` box) in `src/styles/landing.css` with a clean responsive `.hu-landing` grid layout matching `MetallicCard`, `MetallicButton`, `GlobalBackground`, and `AnimatedMotionCircle`.
+  - Embedded `<AnimatedMotionCircle />` directly in the Hero HUD column synced to `/api/event/home` and `/api/events` SSE timer events (zero fixed-position overlay clashes on desktop or mobile), aligned prize bounties with `src/config/aboutPage.config.ts` (`₹24,000` pool: `₹12,000` / `₹7,000` / `₹5,000`), added interactive category filtering on the live synced schedule, mobile navigation drawer, and verified SCSVMV venue map/contacts.
+- **Primary Landing Page Integration (`PublicLandingPage`) & Live Home API**:
+  - Enriched `GET /api/event/home` (`server/routes/public.ts`) to return live `eventConfig`, `eventTimer`, `feePerTeam`, `organizers`, and `schedule` with public `Cache-Control`, and allowed `https://images.shiksha.com` in `img-src` CSP (`server/middleware/security.ts`).
+  - Added scoped landing stylesheet `src/styles/landing.css` (under `.hu-landing`), canvas background `src/components/LandingBackground.tsx`, `DM Sans` font loading (`index.html`), `PublicHomePayload` / `api.getPublicHome()` (`src/services/api.ts`), and `src/views/PublicLandingPage.tsx` connected to `GET /api/event/home` and `/api/events` SSE timer sync.
+  - Configured `/` as the primary public landing route (`src/App.tsx`), keeping `/login` routed to `GatewayAuthView` for unauthenticated visitors and switching CTAs cleanly for signed-in accounts.
 - **Removed T-Shirt Size & Dietary Preference Fields (UI, API, & DB Migration)**:
   - Removed `tShirtSize` and `dietaryPreference` inputs and state from `src/views/ProfileView.tsx` and `src/types/dashboard.ts`.
   - Removed `t_shirt_size` and `dietary_preference` from `DbUserRow`, `buildParticipantDashboardPayload` (`server/data/supabaseStore.ts`), `POST /api/auth/register` & `PATCH /api/participant` (`server/routes/participant.ts`), and `POST /api/checkin/inspect` (`server/routes/volunteer.ts`).

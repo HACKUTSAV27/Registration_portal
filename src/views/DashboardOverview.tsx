@@ -286,7 +286,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     letterSpacing: '0.09em',
                   }}
                 >
-                  24 HRS - 24,000/-
+                  {eventConfig?.prizeHighlight || '24 HRS - 50,000/-'}
                 </div>
               </div>
               <div
