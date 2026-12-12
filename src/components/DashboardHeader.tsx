@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Participant } from '../types/dashboard';
+import { computeRegistrationCountdown } from '../utils/countdown';
 import { HackUtsavLogo, IconBell, IconMenu } from './HudIcons';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 export interface DashboardHeaderProps {
   participant?: Participant;
@@ -10,6 +12,10 @@ export interface DashboardHeaderProps {
   userRole?: string;
   userAvatarUrl?: string;
   showNotifications?: boolean;
+  countdownConfig?: {
+    registrationOpenISO: string;
+    registrationCloseISO: string;
+  };
   unreadCount: number;
   onToggleMobileMenu: () => void;
   onToggleNotifications: () => void;
@@ -24,16 +30,34 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   userRole,
   userAvatarUrl,
   showNotifications = true,
+  countdownConfig,
   unreadCount,
   onToggleMobileMenu,
   onToggleNotifications,
   onGoProfile,
 }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!countdownConfig) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [countdownConfig]);
+
+  const countdown = countdownConfig
+    ? computeRegistrationCountdown(
+        nowMs,
+        countdownConfig.registrationOpenISO,
+        countdownConfig.registrationCloseISO
+      )
+    : null;
+
   const displayName = userName ?? participant?.name ?? 'USER';
   const displayRole = userRole ?? participant?.role ?? '';
   const displayAvatar = userAvatarUrl ?? participant?.avatarUrl ?? '';
   return (
     <header
+      className="hu-header-bar"
       style={{
         position: 'sticky',
         top: 0,
@@ -104,11 +128,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         </div>
       </div>
 
-      {/* Right: Notification Bell + User Identity */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+      {/* Right: Theme Toggle + Notification Bell + User Identity */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+        <ThemeToggleButton compact />
+
         {showNotifications && (
           <button
             type="button"
+            className="hu-header-action"
             onClick={onToggleNotifications}
             aria-label={`Notifications (${unreadCount} unread)`}
             style={{
@@ -128,7 +155,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             <IconBell size={18} />
             {unreadCount > 0 && (
               <span
-                className="hu-tabular"
+                className="hu-tabular hu-badge-accent"
                 style={{
                   position: 'absolute',
                   top: '4px',
@@ -153,6 +180,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
         <button
           type="button"
+          className="hu-header-action"
           onClick={onGoProfile}
           style={{
             display: 'flex',
@@ -169,6 +197,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <img
             src={displayAvatar}
             alt={displayName}
+            className="hu-header-avatar"
             style={{
               width: '34px',
               height: '34px',
@@ -191,6 +220,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               {displayName}
             </div>
             <div
+              className="hu-header-action-sub"
               style={{
                 fontSize: '0.56rem',
                 fontWeight: 500,
@@ -207,6 +237,20 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             </div>
           </div>
         </button>
+
+        {countdown && (
+          <div
+            className="hu-header-countdown"
+            aria-label={`${countdown.headline}: ${countdown.days} days ${countdown.hours} hours ${countdown.minutes} minutes ${countdown.seconds} seconds`}
+          >
+            <span className="hu-header-countdown__label">{countdown.headline}</span>
+            <span className="hu-header-countdown__digits hu-metallic-text hu-tabular">
+              {countdown.isClosed
+                ? 'CLOSED'
+                : `${countdown.days}D : ${countdown.hours}H : ${countdown.minutes}M : ${countdown.seconds}S`}
+            </span>
+          </div>
+        )}
       </div>
     </header>
   );

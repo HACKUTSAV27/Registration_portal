@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import type { SharedEventTimer } from '../types/dashboard';
 import { computeLiveEventTimerDisplay, computeRegistrationCountdown } from '../utils/countdown';
 import { HackUtsavLogo } from './HudIcons';
@@ -49,6 +50,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
   clockSkewMs = 0,
   headingText = "HACKUTSAV '27",
 }) => {
+  const { isLight } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const ringRefs = useRef<Array<SVGGElement | null>>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -260,7 +262,11 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
           position: 'absolute',
           inset: '4%',
           borderRadius: '50%',
-          background: hoverGlow
+          background: isLight
+            ? hoverGlow
+              ? 'radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(14,165,233,0.16) 55%, rgba(42,50,63,0) 76%)'
+              : 'radial-gradient(circle, rgba(56,189,248,0.14) 0%, rgba(14,165,233,0.1) 55%, rgba(42,50,63,0) 75%)'
+            : hoverGlow
             ? 'radial-gradient(circle, rgba(225,29,56,0.16) 0%, rgba(181,18,42,0.14) 55%, rgba(5,5,6,0) 76%)'
             : 'radial-gradient(circle, rgba(181,18,42,0.08) 0%, rgba(48,0,9,0.12) 55%, rgba(5,5,6,0) 75%)',
           filter: 'blur(18px)',
@@ -284,19 +290,24 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
       >
         <defs>
           <linearGradient id="huRefinedCrimson" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#E11D38" />
-            <stop offset="52%" stopColor="#B5122A" />
-            <stop offset="100%" stopColor="#300009" />
+            <stop offset="0%" stopColor={isLight ? '#38BDF8' : '#E11D38'} />
+            <stop offset="52%" stopColor={isLight ? '#0EA5E9' : '#B5122A'} />
+            <stop offset="100%" stopColor={isLight ? '#0369A1' : '#300009'} />
+          </linearGradient>
+          <linearGradient id="huDualCyanCrimson" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stopColor="#38BDF8" />
+            <stop offset="50%" stopColor="#E2E8F0" />
+            <stop offset="100%" stopColor="#0EA5E9" />
           </linearGradient>
           <linearGradient id="huRefinedSilver" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#F3EFE8" stopOpacity="0.92" />
-            <stop offset="48%" stopColor="#D8D2C5" stopOpacity="0.48" />
-            <stop offset="100%" stopColor="#99969A" stopOpacity="0.12" />
+            <stop offset="0%" stopColor={isLight ? '#FFFFFF' : '#F3EFE8'} stopOpacity="0.95" />
+            <stop offset="48%" stopColor={isLight ? '#CBD5E1' : '#D8D2C5'} stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.2" />
           </linearGradient>
           <linearGradient id="huMetallicSweep" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="rgba(243,239,232,0)" />
-            <stop offset="50%" stopColor="rgba(243,239,232,0.7)" />
-            <stop offset="100%" stopColor="rgba(225,29,56,0)" />
+            <stop offset="50%" stopColor={isLight ? 'rgba(56,189,248,0.9)' : 'rgba(243,239,232,0.7)'} />
+            <stop offset="100%" stopColor={isLight ? 'rgba(14,165,233,0)' : 'rgba(225,29,56,0)'} />
           </linearGradient>
           <filter id="huHudGlow" x="-25%" y="-25%" width="150%" height="150%">
             <feGaussianBlur stdDeviation={hoverGlow ? '4.2' : '2.8'} result="blur" />
@@ -332,9 +343,15 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
               y2={t.y2}
               stroke={
                 t.isCardinal
-                  ? '#E11D38'
+                  ? isLight
+                    ? '#38BDF8'
+                    : '#E11D38'
                   : t.isMajor
-                  ? 'rgba(216, 210, 197, 0.55)'
+                  ? isLight
+                    ? 'rgba(241, 245, 249, 0.78)'
+                    : 'rgba(216, 210, 197, 0.55)'
+                  : isLight
+                  ? 'rgba(203, 213, 225, 0.4)'
                   : 'rgba(153, 150, 154, 0.28)'
               }
               strokeWidth={t.isCardinal ? 2.2 : t.isMajor ? 1.2 : 0.75}
@@ -395,7 +412,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
             cy="250"
             r={progressRadius}
             fill="none"
-            stroke="rgba(181, 18, 42, 0.16)"
+            stroke={isLight ? 'rgba(34, 184, 255, 0.24)' : 'rgba(181, 18, 42, 0.16)'}
             strokeWidth="2.5"
           />
           {activeDisplay.progressRatio > 0 && (
@@ -405,7 +422,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
                 cy="250"
                 r={progressRadius}
                 fill="none"
-                stroke="#E11D38"
+                stroke={isLight ? 'url(#huDualCyanCrimson)' : '#E11D38'}
                 strokeWidth="3"
                 strokeDasharray={`${progressArcLength} ${progressCircumference}`}
                 strokeLinecap="round"
@@ -418,7 +435,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
                 cy={progressTipY}
                 r="4"
                 fill="#F3EFE8"
-                stroke="#E11D38"
+                stroke={isLight ? '#38BDF8' : '#E11D38'}
                 strokeWidth="1.5"
               />
             </>
@@ -470,7 +487,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
           cy="250"
           r={secRadius}
           fill="none"
-          stroke="rgba(225, 29, 56, 0.36)"
+          stroke={isLight ? 'rgba(56, 189, 248, 0.42)' : 'rgba(225, 29, 56, 0.36)'}
           strokeWidth="1.1"
           strokeDasharray={`${secArcLength} ${secCircumference}`}
           transform="rotate(-90 250 250)"
@@ -495,7 +512,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
           />
         </g>
 
-        {/* Ring 7: Orbiting Subtle Crimson & Silver Particles */}
+        {/* Ring 7: Orbiting Subtle Accent & Silver Particles */}
         <g
           ref={(el) => {
             ringRefs.current[6] = el;
@@ -503,12 +520,12 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
           style={{ transformOrigin: '250px 250px' }}
           filter="url(#huHudGlow)"
         >
-          <circle cx="250" cy="14" r="2.8" fill="#E11D38" />
-          <circle cx="250" cy="486" r="2.2" fill="#D8D2C5" />
-          <circle cx="476" cy="250" r="2.4" fill="#E11D38" />
-          <circle cx="24" cy="250" r="2.1" fill="#D8D2C5" />
-          <circle cx="386" cy="114" r="2" fill="#E11D38" />
-          <circle cx="114" cy="386" r="2" fill="#B5122A" />
+          <circle cx="250" cy="14" r="2.8" fill={isLight ? '#38BDF8' : '#E11D38'} />
+          <circle cx="250" cy="486" r="2.2" fill={isLight ? '#FFFFFF' : '#D8D2C5'} />
+          <circle cx="476" cy="250" r="2.4" fill={isLight ? '#0EA5E9' : '#E11D38'} />
+          <circle cx="24" cy="250" r="2.4" fill={isLight ? '#38BDF8' : '#D8D2C5'} />
+          <circle cx="386" cy="114" r="2" fill={isLight ? '#38BDF8' : '#E11D38'} />
+          <circle cx="114" cy="386" r="2" fill={isLight ? '#0EA5E9' : '#B5122A'} />
         </g>
       </svg>
 
@@ -530,7 +547,9 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
         {/* 1. HackUtsav Emblem */}
         <div
           style={{
-            filter: 'drop-shadow(0 0 12px rgba(225, 29, 56, 0.55))',
+            filter: isLight
+              ? 'drop-shadow(0 0 12px rgba(56, 189, 248, 0.65))'
+              : 'drop-shadow(0 0 12px rgba(225, 29, 56, 0.55))',
             lineHeight: 0,
           }}
         >
@@ -569,8 +588,8 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
               width: '5px',
               height: '5px',
               borderRadius: '50%',
-              background: '#E11D38',
-              boxShadow: '0 0 8px #E11D38',
+              background: isLight ? '#38BDF8' : '#E11D38',
+              boxShadow: isLight ? '0 0 8px #38BDF8' : '0 0 8px #E11D38',
               animation: 'huPulseDot 1.8s ease-in-out infinite',
             }}
           />
@@ -640,7 +659,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
                   {idx < 3 && (
                     <span
                       style={{
-                        color: 'rgba(225, 29, 56, 0.82)',
+                        color: isLight ? 'rgba(56, 189, 248, 0.9)' : 'rgba(225, 29, 56, 0.82)',
                         fontSize: 'clamp(0.9rem, 1.5vw, 1.15rem)',
                         fontWeight: 700,
                         lineHeight: 1,

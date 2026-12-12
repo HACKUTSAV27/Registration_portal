@@ -13,6 +13,7 @@ import {
 import { MetallicButton } from '../../components/MetallicButton';
 import { MetallicCard } from '../../components/MetallicCard';
 import { StatusIndicator } from '../../components/StatusIndicator';
+import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { api } from '../../services/api';
 import type { SharedEventTimer, VolunteerDashboardPayload, VolunteerNavSection } from '../../types/dashboard';
 import { buildDefaultAvatarUrl } from '../../utils/avatar';
@@ -199,13 +200,16 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
   if (!data) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+          <ThemeToggleButton compact />
+        </div>
         <MetallicCard featured style={{ maxWidth: '440px', width: '100%', padding: '28px 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', textAlign: 'center', marginBottom: '20px' }}>
             <HackUtsavLogo size={48} />
             <div className="hu-metallic-text" style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '0.18em' }}>
               HACKCREW
             </div>
-            <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
+            <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
               HACKUTSAV &apos;27 – VOLUNTEER COMMAND CENTER
             </div>
           </div>
@@ -286,8 +290,8 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <MetallicCard featured>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.64rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
-                    <span style={{ width: '8px', height: '8px', background: '#E11D38', boxShadow: '0 0 10px #E11D38' }} />
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.64rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
+                    <span style={{ width: '8px', height: '8px', background: 'var(--hu-crimson-bright)', boxShadow: '0 0 10px var(--hu-crimson-bright)' }} />
                     HACKCREW // VOLUNTEER COMMAND
                   </div>
                   <div style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.16em', color: '#99969A' }}>
@@ -342,7 +346,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
 
               <MetallicCard
                 title="COMMAND ANNOUNCEMENTS"
-                icon={<IconAnnouncements size={15} color="#E11D38" />}
+                icon={<IconAnnouncements size={15} color="var(--hu-crimson-bright)" />}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {announcements.slice(0, 3).map((ann) => (
@@ -351,7 +355,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                       style={{
                         padding: '9px 11px',
                         background: 'rgba(10, 6, 8, 0.7)',
-                        border: '1px solid rgba(181, 18, 42, 0.28)',
+                        border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.28)',
                       }}
                     >
                       <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#D8D2C5' }}>{ann.title}</div>
@@ -367,7 +371,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
           <MetallicCard
             title="EVENT SCHEDULE"
             subtitle="SYNCHRONIZED WITH EVENT COMMAND (READ-ONLY)"
-            icon={<IconCalendar size={16} color="#E11D38" />}
+            icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
             headerRight={
               <MetallicButton size="sm" variant="secondary" onClick={() => setActiveNav('schedule')}>
                 FULL TIMELINE
@@ -383,7 +387,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                   top: '8px',
                   bottom: '8px',
                   width: '2px',
-                  background: 'linear-gradient(180deg, #E11D38 0%, rgba(181, 18, 42, 0.22) 100%)',
+                  background: 'linear-gradient(180deg, var(--hu-crimson-bright) 0%, rgba(var(--hu-accent-deep-rgb), 0.22) 100%)',
                 }}
               />
               {schedule.map((item) => (
@@ -392,8 +396,8 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                   style={{
                     position: 'relative',
                     padding: '11px 14px',
-                    background: item.progress === 'next' ? 'rgba(48, 0, 9, 0.48)' : 'rgba(9, 6, 8, 0.7)',
-                    border: item.progress === 'next' ? '1px solid rgba(225, 29, 56, 0.65)' : '1px solid rgba(153, 150, 154, 0.16)',
+                    background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.48)' : 'rgba(9, 6, 8, 0.7)',
+                    border: item.progress === 'next' ? '1px solid rgba(var(--hu-accent-rgb), 0.65)' : '1px solid rgba(153, 150, 154, 0.16)',
                   }}
                 >
                   <span
@@ -405,12 +409,12 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                       width: '10px',
                       height: '10px',
                       borderRadius: '50%',
-                      background: item.progress === 'next' ? '#E11D38' : '#300009',
-                      border: '2px solid #E11D38',
+                      background: item.progress === 'next' ? 'var(--hu-crimson-bright)' : 'var(--hu-burgundy)',
+                      border: '2px solid var(--hu-crimson-bright)',
                     }}
                   />
                   <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
-                    <span className="hu-tabular" style={{ fontSize: '0.64rem', fontWeight: 700, color: '#E11D38' }}>
+                    <span className="hu-tabular" style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--hu-crimson-bright)' }}>
                       {item.day} // {item.dateLabel} // {item.time}{item.endTime ? ` – ${item.endTime}` : ''}
                     </span>
                     <StatusIndicator
@@ -437,7 +441,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
           featured
           title="MY VOLUNTEER PROFILE"
           subtitle={`VOLUNTEER ID: ${volunteer.id} // ASSIGNED ROLE LOCKED BY ADMIN`}
-          icon={<IconProfile size={17} color="#E11D38" />}
+          icon={<IconProfile size={17} color="var(--hu-crimson-bright)" />}
           headerRight={<StatusIndicator label={volunteer.active ? 'ACTIVE CREW' : 'INACTIVE'} tone="confirmed" />}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap', marginBottom: '18px' }}>
@@ -448,13 +452,13 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                 e.currentTarget.src = buildDefaultAvatarUrl(volunteer.name, true);
               }}
               className="hu-avatar-frame"
-              style={{ width: '82px', height: '82px', border: '2px solid #E11D38' }}
+              style={{ width: '82px', height: '82px', border: '2px solid var(--hu-crimson-bright)' }}
             />
             <div>
               <div className="hu-metallic-text" style={{ fontSize: '1.15rem', fontWeight: 800 }}>
                 {volunteer.name}
               </div>
-              <div style={{ fontSize: '0.7rem', color: '#E11D38', marginTop: '4px', letterSpacing: '0.12em' }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--hu-crimson-bright)', marginTop: '4px', letterSpacing: '0.12em' }}>
                 {volunteer.role} (READ-ONLY)
               </div>
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
@@ -593,7 +597,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
           featured
           title="EVENT SCHEDULE"
           subtitle="OFFICIAL HACKUTSAV '27 TIMELINE (READ-ONLY)"
-          icon={<IconCalendar size={17} color="#E11D38" />}
+          icon={<IconCalendar size={17} color="var(--hu-crimson-bright)" />}
         >
           <div style={{ position: 'relative', paddingLeft: '26px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div
@@ -604,7 +608,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                 top: '8px',
                 bottom: '8px',
                 width: '2px',
-                background: 'linear-gradient(180deg, #E11D38 0%, rgba(181, 18, 42, 0.2) 100%)',
+                background: 'linear-gradient(180deg, var(--hu-crimson-bright) 0%, rgba(var(--hu-accent-deep-rgb), 0.2) 100%)',
               }}
             />
             {schedule.map((item) => (
@@ -613,8 +617,8 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                 style={{
                   position: 'relative',
                   padding: '14px 16px',
-                  background: item.progress === 'next' ? 'rgba(48, 0, 9, 0.5)' : 'rgba(9, 6, 8, 0.72)',
-                  border: item.progress === 'next' ? '1px solid rgba(225, 29, 56, 0.65)' : '1px solid rgba(153, 150, 154, 0.2)',
+                  background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'rgba(9, 6, 8, 0.72)',
+                  border: item.progress === 'next' ? '1px solid rgba(var(--hu-accent-rgb), 0.65)' : '1px solid rgba(153, 150, 154, 0.2)',
                 }}
               >
                 <span
@@ -626,12 +630,12 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                     width: '11px',
                     height: '11px',
                     borderRadius: '50%',
-                    background: item.progress === 'next' ? '#E11D38' : '#300009',
-                    border: '2px solid #E11D38',
+                    background: item.progress === 'next' ? 'var(--hu-crimson-bright)' : 'var(--hu-burgundy)',
+                    border: '2px solid var(--hu-crimson-bright)',
                   }}
                 />
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
-                  <span className="hu-tabular" style={{ fontSize: '0.68rem', fontWeight: 700, color: '#E11D38' }}>
+                  <span className="hu-tabular" style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--hu-crimson-bright)' }}>
                     {item.day} // {item.dateLabel} // {item.time}{item.endTime ? ` – ${item.endTime}` : ''}
                   </span>
                   <StatusIndicator

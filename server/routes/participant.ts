@@ -5,6 +5,10 @@ import {
   generateTicketQrPngBuffer,
 } from '../services/qrGenerator.js';
 import {
+  buildPaymentReceiptPdf,
+  buildReceiptInputFromRecord,
+} from '../../src/utils/pdfReceipt.js';
+import {
   deleteAvatarObject,
   downloadAvatarObject,
   sbDelete,
@@ -1276,6 +1280,46 @@ participantRouter.get(
       return;
     }
     res.json(status);
+  })
+);
+
+participantRouter.get(
+  '/payment/receipt/pdf',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const [statusPayload, dashboardPayload] = await Promise.all([
+      buildTeamPaymentStatusPayload(user.user_id),
+      buildParticipantDashboardPayload(user.user_id),
+    ]);
+    if (!statusPayload || !dashboardPayload) {
+      res.status(404).json({ error: 'Team payment record not found.' });
+      return;
+    }
+    if (!statusPayload.canDownloadReceipt || !statusPayload.verifiedRecord) {
+      res.status(403).json({
+        error: 'E-Receipt download is only available after registration is completed and payment is verified.',
+        condition: statusPayload.condition,
+        statusLabel: statusPayload.statusLabel,
+      });
+      return;
+    }
+
+    const receiptInput = buildReceiptInputFromRecord({
+      record: statusPayload.verifiedRecord,
+      payment: statusPayload.payment,
+      team: dashboardPayload.team,
+      eventConfig: dashboardPayload.eventConfig,
+    });
+    const pdfBytes = buildPaymentReceiptPdf(receiptInput);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="HACKUTSAV27-E-Receipt-${receiptInput.receiptNumber}.pdf"`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(pdfBytes));
   })
 );
 

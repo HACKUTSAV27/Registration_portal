@@ -52,7 +52,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <MetallicCard featured title="REGISTERED TEAMS" subtitle={`${filtered.length} OF ${teams.length} TEAMS`} icon={<IconTeam size={17} color="#E11D38" />}>
+      <MetallicCard featured title="REGISTERED TEAMS" subtitle={`${filtered.length} OF ${teams.length} TEAMS`} icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}>
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
             className="hu-input"
@@ -93,12 +93,12 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
                 style={{
                   padding: '15px',
                   background: 'rgba(9,6,8,0.75)',
-                  border: '1px solid rgba(181,18,42,0.34)',
+                  border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)',
                   cursor: 'pointer',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <span className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38', fontWeight: 700 }}>
+                  <span className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                     {team.id} // {team.teamCode}
                   </span>
                   <div style={{ display: 'flex', gap: '6px' }}>
@@ -144,13 +144,13 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
                 <div className="hu-metallic-text" style={{ fontSize: '1.18rem', fontWeight: 800 }}>{selected.name}</div>
-                <div style={{ fontSize: '0.64rem', color: '#E11D38' }}>{selected.id} // {selected.teamCode} // {selected.domain}</div>
+                <div style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)' }}>{selected.id} // {selected.teamCode} // {selected.domain}</div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close team detail"
-                style={{ background: 'rgba(181,18,42,0.18)', border: '1px solid #B5122A', color: '#D8D2C5', width: '32px', height: '32px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                style={{ background: 'rgba(var(--hu-accent-deep-rgb),0.18)', border: '1px solid var(--hu-crimson)', color: '#D8D2C5', width: '32px', height: '32px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
               >
                 <IconClose size={14} />
               </button>
@@ -171,7 +171,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
                         e.currentTarget.src = buildDefaultAvatarUrl(m.name, m.isLeader);
                       }}
                       className="hu-avatar-frame"
-                      style={{ width: '42px', height: '42px', border: '1.5px solid #E11D38' }}
+                      style={{ width: '42px', height: '42px', border: '1.5px solid var(--hu-crimson-bright)' }}
                     />
                     <div>
                       <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#D8D2C5' }}>{m.name}</div>
@@ -272,7 +272,7 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
         featured
         title="PARTICIPANT MONITORING & CONTROL"
         subtitle={`${filtered.length} SHOWN // ${participants.length} TOTAL // ${checkedInCount} CHECKED IN // ${verifiedPayCount} PAID // ${unassignedCount} UNASSIGNED`}
-        icon={<IconUsers size={17} color="#E11D38" />}
+        icon={<IconUsers size={17} color="var(--hu-crimson-bright)" />}
       >
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
@@ -305,7 +305,7 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
                 gap: '12px',
                 padding: '12px 14px',
                 background: 'rgba(9,6,8,0.74)',
-                border: '1px solid rgba(181,18,42,0.3)',
+                border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)',
                 cursor: 'pointer',
               }}
             >
@@ -317,11 +317,11 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
                     e.currentTarget.src = buildDefaultAvatarUrl(p.name, true);
                   }}
                   className="hu-avatar-frame"
-                  style={{ width: '48px', height: '48px', border: '1.5px solid #E11D38', flexShrink: 0 }}
+                  style={{ width: '48px', height: '48px', border: '1.5px solid var(--hu-crimson-bright)', flexShrink: 0 }}
                 />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#D8D2C5' }}>{p.name}</div>
-                  <div className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38' }}>{p.id} // {p.teamName}</div>
+                  <div className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)' }}>{p.id} // {p.teamName}</div>
                   <div style={{ fontSize: '0.6rem', color: '#99969A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {p.email} · {p.phone}
                   </div>
@@ -345,17 +345,17 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
           <div className="hu-card hu-card--featured" style={{ width: 'min(100%, 480px)', padding: '22px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <img src={selected.avatarUrl} alt={selected.name} className="hu-avatar-frame" style={{ width: '58px', height: '58px', border: '2px solid #E11D38' }} />
+                <img src={selected.avatarUrl} alt={selected.name} className="hu-avatar-frame" style={{ width: '58px', height: '58px', border: '2px solid var(--hu-crimson-bright)' }} />
                 <div>
                   <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800 }}>{selected.name}</div>
-                  <div style={{ fontSize: '0.64rem', color: '#E11D38' }}>{selected.id} // {selected.teamName} ({selected.teamId})</div>
+                  <div style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)' }}>{selected.id} // {selected.teamName} ({selected.teamId})</div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close participant detail"
-                style={{ background: 'rgba(181,18,42,0.18)', border: '1px solid #B5122A', color: '#D8D2C5', width: '30px', height: '30px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                style={{ background: 'rgba(var(--hu-accent-deep-rgb),0.18)', border: '1px solid var(--hu-crimson)', color: '#D8D2C5', width: '30px', height: '30px', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
               >
                 <IconClose size={14} />
               </button>

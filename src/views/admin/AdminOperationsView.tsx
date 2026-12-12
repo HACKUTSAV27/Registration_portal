@@ -59,7 +59,7 @@ export const AdminScheduleView: React.FC<AdminScheduleViewProps> = ({
         featured
         title={editingId ? 'EDIT SCHEDULE EVENT' : 'ADD SCHEDULE EVENT'}
         subtitle="CHANGES SYNC IMMEDIATELY TO PARTICIPANT & HACKCREW DASHBOARDS"
-        icon={<IconCalendar size={17} color="#E11D38" />}
+        icon={<IconCalendar size={17} color="var(--hu-crimson-bright)" />}
       >
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="hu-three-col">
@@ -101,10 +101,10 @@ export const AdminScheduleView: React.FC<AdminScheduleViewProps> = ({
       <MetallicCard title="MASTER EVENT SCHEDULE" subtitle={`${schedule.length} TIMELINE EVENTS`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {schedule.map((s) => (
-            <div key={s.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(181,18,42,0.3)' }}>
+            <div key={s.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
-                  <div className="hu-tabular" style={{ fontSize: '0.64rem', color: '#E11D38', fontWeight: 700 }}>
+                  <div className="hu-tabular" style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                     {s.day} // {s.dateLabel} // {s.time}{s.endTime ? ` – ${s.endTime}` : ''} · {s.venue}
                   </div>
                   <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#D8D2C5', marginTop: '3px' }}>{s.title}</div>
@@ -137,7 +137,7 @@ export const AdminScheduleView: React.FC<AdminScheduleViewProps> = ({
                 </div>
               </div>
               {confirmDeleteId === s.id && (
-                <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(48,0,9,0.7)', border: '1px solid #E11D38', display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(var(--hu-panel-tint-rgb),0.7)', border: '1px solid var(--hu-crimson-bright)', display: 'flex', gap: '10px', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.66rem', color: '#F3EFE8' }}>DELETE &quot;{s.title}&quot;?</span>
                   <MetallicButton size="sm" onClick={async () => { await onDelete(s.id); setConfirmDeleteId(null); }}>
                     CONFIRM DELETE
@@ -193,7 +193,7 @@ export const AdminAnnouncementsView: React.FC<AdminAnnouncementsViewProps> = ({
         featured
         title={editingId ? 'EDIT ANNOUNCEMENT' : 'PUBLISH ANNOUNCEMENT'}
         subtitle="BROADCASTS TO PARTICIPANT & HACKCREW DASHBOARDS"
-        icon={<IconAnnouncements size={17} color="#E11D38" />}
+        icon={<IconAnnouncements size={17} color="var(--hu-crimson-bright)" />}
       >
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="hu-three-col">
@@ -220,7 +220,7 @@ export const AdminAnnouncementsView: React.FC<AdminAnnouncementsViewProps> = ({
       <MetallicCard title="PUBLISHED ANNOUNCEMENTS" subtitle={`${announcements.length} ACTIVE BROADCASTS`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {announcements.map((a) => (
-            <div key={a.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(181,18,42,0.3)' }}>
+            <div key={a.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <StatusIndicator compact label={a.category} tone={a.priority === 'critical' ? 'active' : a.priority === 'update' ? 'pending' : 'confirmed'} />
@@ -249,7 +249,7 @@ export const AdminAnnouncementsView: React.FC<AdminAnnouncementsViewProps> = ({
               <p style={{ margin: '4px 0 0', fontSize: '0.72rem', color: 'rgba(216,210,197,0.82)' }}>{a.message}</p>
 
               {confirmDeleteId === a.id && (
-                <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(48,0,9,0.7)', border: '1px solid #E11D38', display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(var(--hu-panel-tint-rgb),0.7)', border: '1px solid var(--hu-crimson-bright)', display: 'flex', gap: '10px', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.66rem', color: '#F3EFE8' }}>REMOVE ANNOUNCEMENT?</span>
                   <MetallicButton size="sm" onClick={async () => { await onDelete(a.id); setConfirmDeleteId(null); }}>
                     CONFIRM REMOVE

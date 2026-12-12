@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { api } from '../services/api';
 import type { PortalLoginRole } from '../types/dashboard';
 
@@ -290,6 +291,9 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
         padding: '28px 16px',
       }}
     >
+      <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+        <ThemeToggleButton compact />
+      </div>
       <MetallicCard
         featured
         style={{
@@ -307,7 +311,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
             marginBottom: '20px',
           }}
         >
-          <div style={{ filter: 'drop-shadow(0 0 16px rgba(225, 29, 56, 0.45))' }}>
+          <div style={{ filter: 'drop-shadow(0 0 16px rgba(var(--hu-accent-rgb), 0.45))' }}>
             <HackUtsavLogo size={50} />
           </div>
           <div
@@ -315,7 +319,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
               fontSize: '0.6rem',
               fontWeight: 700,
               letterSpacing: '0.22em',
-              color: '#E11D38',
+              color: 'var(--hu-crimson-bright)',
             }}
           >
             PORTAL ACCESS GATEWAY
@@ -515,7 +519,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
                   marginTop: '2px',
                   width: '15px',
                   height: '15px',
-                  accentColor: '#E11D38',
+                  accentColor: 'var(--hu-crimson-bright)',
                   cursor: 'pointer',
                   flexShrink: 0,
                 }}
@@ -532,7 +536,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
                     background: 'none',
                     border: 'none',
                     padding: 0,
-                    color: '#E11D38',
+                    color: 'var(--hu-crimson-bright)',
                     fontSize: 'inherit',
                     fontWeight: 700,
                     letterSpacing: '0.04em',
@@ -570,8 +574,8 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
                 fontSize: '0.68rem',
                 color: '#FCA5A5',
                 padding: '8px 10px',
-                background: 'rgba(225, 29, 56, 0.14)',
-                border: '1px solid rgba(225, 29, 56, 0.5)',
+                background: 'rgba(var(--hu-accent-rgb), 0.14)',
+                border: '1px solid rgba(var(--hu-accent-rgb), 0.5)',
               }}
             >
               {error}

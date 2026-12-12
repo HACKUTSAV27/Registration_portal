@@ -23,7 +23,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       featured
       title="ORGANIZER ANNOUNCEMENTS"
       subtitle={`${unread} UNREAD BROADCASTS`}
-      icon={<IconAnnouncements size={17} color="#E11D38" />}
+      icon={<IconAnnouncements size={17} color="var(--hu-crimson-bright)" />}
       headerRight={
         unread > 0 ? (
           <MetallicButton size="sm" onClick={onMarkAllRead}>
@@ -40,10 +40,10 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
             key={ann.id}
             style={{
               padding: '16px 18px',
-              background: ann.read ? 'rgba(9, 6, 8, 0.7)' : 'rgba(48, 0, 9, 0.48)',
+              background: ann.read ? 'rgba(9, 6, 8, 0.7)' : 'rgba(var(--hu-panel-tint-rgb), 0.48)',
               border: ann.read
                 ? '1px solid rgba(153, 150, 154, 0.2)'
-                : '1px solid rgba(225, 29, 56, 0.65)',
+                : '1px solid rgba(var(--hu-accent-rgb), 0.65)',
             }}
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '10px', alignItems: 'center' }}>

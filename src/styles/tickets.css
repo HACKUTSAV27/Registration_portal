@@ -46,3 +46,13 @@
   color: var(--hu-crimson-bright);
   letter-spacing: 0.1em;
 }
+
+html[data-theme='light'] .ticket-page .qr-usage-guide {
+  background: rgba(38, 46, 60, 0.85);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+html[data-theme='light'] .ticket-page .qr-guide-item {
+  background: rgba(46, 56, 72, 0.78);
+  border-color: rgba(226, 232, 240, 0.22);
+}

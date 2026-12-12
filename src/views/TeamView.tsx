@@ -206,15 +206,15 @@ export const TeamView: React.FC<TeamViewProps> = ({
           featured
           title="JOIN REQUEST SENT"
           subtitle="AWAITING TEAM LEAD APPROVAL"
-          icon={<IconTeam size={17} color="#E11D38" />}
+          icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}
           headerRight={<StatusIndicator label="PENDING APPROVAL" tone="pending" />}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div
               style={{
                 padding: '14px',
-                background: 'rgba(48, 0, 9, 0.36)',
-                border: '1px solid rgba(225, 29, 56, 0.42)',
+                background: 'rgba(var(--hu-panel-tint-rgb), 0.36)',
+                border: '1px solid rgba(var(--hu-accent-rgb), 0.42)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
@@ -258,7 +258,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
           featured
           title="MY TEAM SETUP"
           subtitle="CREATE A NEW SQUAD OR JOIN AN EXISTING TEAM USING A TEAM CODE"
-          icon={<IconTeam size={17} color="#E11D38" />}
+          icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}
           headerRight={<StatusIndicator label="MAX 4 MEMBERS / TEAM" tone="active" />}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -451,7 +451,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
         featured
         title="MY TEAM COMMAND"
         subtitle={`${team.teamCode} // ${team.tableNumber} // MENTOR: ${team.mentorAssigned}`}
-        icon={<IconTeam size={17} color="#E11D38" />}
+        icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={`${team.members.length} / ${team.maxMembers} MEMBERS`} tone="active" />}
       >
         <div
@@ -463,8 +463,8 @@ export const TeamView: React.FC<TeamViewProps> = ({
             gap: '12px',
             padding: '12px 14px',
             marginBottom: '16px',
-            background: 'rgba(48, 0, 9, 0.36)',
-            border: '1px solid rgba(225, 29, 56, 0.42)',
+            background: 'rgba(var(--hu-panel-tint-rgb), 0.36)',
+            border: '1px solid rgba(var(--hu-accent-rgb), 0.42)',
           }}
         >
           <div>
@@ -574,7 +574,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
           featured
           title={`JOIN APPROVAL NOTIFICATIONS (${pendingRequests.length})`}
           subtitle="REVIEW TEAMMATES REQUESTING TO JOIN USING YOUR TEAM CODE"
-          icon={<IconTeam size={17} color="#E11D38" />}
+          icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}
           headerRight={<StatusIndicator label={`${pendingRequests.length} PENDING`} tone="pending" />}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -592,7 +592,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                     gap: '12px',
                     padding: '12px 14px',
                     background: 'rgba(18, 6, 9, 0.85)',
-                    border: '1px solid rgba(225, 29, 56, 0.45)',
+                    border: '1px solid rgba(var(--hu-accent-rgb), 0.45)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
@@ -609,7 +609,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                       <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#D8D2C5' }}>
                         {reqItem.name}
                       </div>
-                      <div style={{ fontSize: '0.66rem', color: '#E11D38', marginTop: '2px' }}>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--hu-crimson-bright)', marginTop: '2px' }}>
                         {reqItem.participantId} // {reqItem.email}
                       </div>
                       {(reqItem.college || reqItem.branch) && (
@@ -676,12 +676,12 @@ export const TeamView: React.FC<TeamViewProps> = ({
                     width: '56px',
                     height: '56px',
                     flexShrink: 0,
-                    border: m.isLeader ? '2px solid #E11D38' : '1.5px solid rgba(216, 210, 197, 0.42)',
+                    border: m.isLeader ? '2px solid var(--hu-crimson-bright)' : '1.5px solid rgba(216, 210, 197, 0.42)',
                   }}
                 />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#D8D2C5' }}>{m.name}</div>
-                  <div style={{ fontSize: '0.66rem', color: '#E11D38', marginTop: '3px', letterSpacing: '0.08em' }}>
+                  <div style={{ fontSize: '0.66rem', color: 'var(--hu-crimson-bright)', marginTop: '3px', letterSpacing: '0.08em' }}>
                     {m.role}
                   </div>
                   <div style={{ fontSize: '0.58rem', color: '#99969A', marginTop: '4px', letterSpacing: '0.1em' }}>
@@ -702,8 +702,8 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   style={{
                     fontSize: '0.58rem',
                     padding: '3px 8px',
-                    background: 'rgba(181, 18, 42, 0.14)',
-                    border: '1px solid rgba(181, 18, 42, 0.4)',
+                    background: 'rgba(var(--hu-accent-deep-rgb), 0.14)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.4)',
                     color: '#D8D2C5',
                     letterSpacing: '0.08em',
                   }}
@@ -785,15 +785,15 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   style={{
                     width: '72px',
                     height: '72px',
-                    border: '2px solid #E11D38',
-                    boxShadow: '0 0 18px rgba(225, 29, 56, 0.4)',
+                    border: '2px solid var(--hu-crimson-bright)',
+                    boxShadow: '0 0 18px rgba(var(--hu-accent-rgb), 0.4)',
                   }}
                 />
                 <div>
                   <div className="hu-metallic-text" style={{ fontSize: '1.08rem', fontWeight: 800 }}>
                     {selectedMember.name}
                   </div>
-                  <div style={{ fontSize: '0.68rem', color: '#E11D38', marginTop: '3px', letterSpacing: '0.1em' }}>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--hu-crimson-bright)', marginTop: '3px', letterSpacing: '0.1em' }}>
                     {selectedMember.role}
                   </div>
                   <div style={{ marginTop: '6px' }}>
@@ -811,8 +811,8 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 onClick={() => setSelectedMember(null)}
                 aria-label="Close teammate profile"
                 style={{
-                  background: 'rgba(181, 18, 42, 0.16)',
-                  border: '1px solid rgba(181, 18, 42, 0.45)',
+                  background: 'rgba(var(--hu-accent-deep-rgb), 0.16)',
+                  border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.45)',
                   color: '#D8D2C5',
                   width: '30px',
                   height: '30px',
@@ -848,7 +848,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                       href={safeGithub}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ color: '#E11D38', textDecoration: 'underline' }}
+                      style={{ color: 'var(--hu-crimson-bright)', textDecoration: 'underline' }}
                     >
                       {safeGithub}
                     </a>
@@ -867,8 +867,8 @@ export const TeamView: React.FC<TeamViewProps> = ({
                     style={{
                       fontSize: '0.58rem',
                       padding: '3px 8px',
-                      background: 'rgba(48, 0, 9, 0.7)',
-                      border: '1px solid rgba(181, 18, 42, 0.5)',
+                      background: 'rgba(var(--hu-panel-tint-rgb), 0.7)',
+                      border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.5)',
                       color: '#D8D2C5',
                     }}
                   >

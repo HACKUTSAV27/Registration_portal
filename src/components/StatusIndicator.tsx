@@ -19,10 +19,10 @@ const TONE_MAP: Record<
     border: 'rgba(216, 210, 197, 0.36)',
   },
   active: {
-    dot: '#E11D38',
+    dot: 'var(--hu-crimson-bright)',
     text: '#F3EFE8',
-    bg: 'rgba(181, 18, 42, 0.22)',
-    border: 'rgba(225, 29, 56, 0.58)',
+    bg: 'rgba(var(--hu-accent-deep-rgb), 0.22)',
+    border: 'rgba(var(--hu-accent-rgb), 0.58)',
   },
   pending: {
     dot: '#E5A93C',

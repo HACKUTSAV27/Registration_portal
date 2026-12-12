@@ -1,6 +1,6 @@
 import React from 'react';
 import { MetallicButton } from '../components/MetallicButton';
-import { AboutPage } from './AboutPage';
+import { EventDetailsPage } from './EventDetailsPage';
 
 export interface AboutViewProps {
   onBackToDashboard?: () => void;
@@ -8,7 +8,7 @@ export interface AboutViewProps {
 }
 
 /**
- * Dashboard-embedded wrapper around the team's AboutPage component.
+ * Dashboard-embedded wrapper around the HACKUTSAV '27 Event Details / About page.
  */
 export const AboutView: React.FC<AboutViewProps> = ({
   onBackToDashboard,
@@ -23,9 +23,10 @@ export const AboutView: React.FC<AboutViewProps> = ({
           </MetallicButton>
         </div>
       )}
-      <AboutPage
-        onBackHome={onBackToDashboard ?? (() => {})}
-        onRegister={onGoRegister ?? onBackToDashboard ?? (() => {})}
+      <EventDetailsPage
+        embedded
+        onBackHome={onBackToDashboard}
+        onRegister={onGoRegister ?? onBackToDashboard}
       />
     </div>
   );

@@ -4,6 +4,7 @@ import { GlobalBackground } from '../components/GlobalBackground';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { aboutPageConfig } from '../config/aboutPage.config';
 import { api, type PublicHomePayload } from '../services/api';
 import '../styles/landing.css';
@@ -373,6 +374,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             </nav>
 
             <div className="hu-lp-header-actions">
+              <ThemeToggleButton compact />
               {onGoAbout && (
                 <MetallicButton size="sm" variant="secondary" onClick={onGoAbout}>
                   ABOUT

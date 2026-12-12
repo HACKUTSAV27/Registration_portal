@@ -3,6 +3,7 @@ import { HackUtsavLogo, IconShield } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { StatusIndicator } from '../components/StatusIndicator';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 
 export interface LandingPageViewProps {
   accountName?: string;
@@ -55,15 +56,18 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             </div>
           </div>
 
-          <MetallicButton size="sm" variant="ghost" onClick={() => void onLogout()}>
-            SIGN OUT
-          </MetallicButton>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <ThemeToggleButton compact />
+            <MetallicButton size="sm" variant="ghost" onClick={() => void onLogout()}>
+              SIGN OUT
+            </MetallicButton>
+          </div>
         </div>
 
         {/* Hero Landing Card */}
         <MetallicCard featured style={{ padding: '32px 26px', textAlign: 'center' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-            <div style={{ filter: 'drop-shadow(0 0 18px rgba(225, 29, 56, 0.45))' }}>
+            <div style={{ filter: 'drop-shadow(0 0 18px rgba(var(--hu-accent-rgb), 0.45))' }}>
               <HackUtsavLogo size={58} />
             </div>
 
@@ -100,15 +104,15 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 maxWidth: '580px',
                 marginTop: '6px',
                 padding: '14px 16px',
-                background: 'rgba(181, 18, 42, 0.08)',
-                border: '1px solid rgba(181, 18, 42, 0.34)',
+                background: 'rgba(var(--hu-accent-deep-rgb), 0.08)',
+                border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.34)',
                 fontSize: '0.7rem',
                 color: '#99969A',
                 lineHeight: 1.6,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#FCA5A5', fontWeight: 700, letterSpacing: '0.1em', marginBottom: '4px' }}>
-                <IconShield size={14} color="#E11D38" />
+                <IconShield size={14} color="var(--hu-crimson-bright)" />
                 VOLUNTEER ACCESS RESTRICTED TO LANDING PAGE
               </div>
               <div>
@@ -123,7 +127,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         {/* Event Snapshot Highlights */}
         <div className="hu-three-col" style={{ gap: '14px' }}>
           <MetallicCard>
-            <div style={{ fontSize: '0.58rem', color: '#E11D38', fontWeight: 700, letterSpacing: '0.16em' }}>
+            <div style={{ fontSize: '0.58rem', color: 'var(--hu-crimson-bright)', fontWeight: 700, letterSpacing: '0.16em' }}>
               SCHEDULE
             </div>
             <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: '6px' }}>
@@ -135,7 +139,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </MetallicCard>
 
           <MetallicCard>
-            <div style={{ fontSize: '0.58rem', color: '#E11D38', fontWeight: 700, letterSpacing: '0.16em' }}>
+            <div style={{ fontSize: '0.58rem', color: 'var(--hu-crimson-bright)', fontWeight: 700, letterSpacing: '0.16em' }}>
               ARENA
             </div>
             <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: '6px' }}>
@@ -147,7 +151,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </MetallicCard>
 
           <MetallicCard>
-            <div style={{ fontSize: '0.58rem', color: '#E11D38', fontWeight: 700, letterSpacing: '0.16em' }}>
+            <div style={{ fontSize: '0.58rem', color: 'var(--hu-crimson-bright)', fontWeight: 700, letterSpacing: '0.16em' }}>
               PRIZE POOL
             </div>
             <div className="hu-metallic-text" style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: '6px' }}>

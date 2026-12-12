@@ -120,7 +120,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         featured
         title="MY PROFILE"
         subtitle={`PARTICIPANT ID: ${participant.id}`}
-        icon={<IconProfile size={17} color="#E11D38" />}
+        icon={<IconProfile size={17} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={participant.checkInStatus} tone="confirmed" />}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap', marginBottom: '18px' }}>
@@ -137,8 +137,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 height: '84px',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                border: '2px solid #E11D38',
-                boxShadow: '0 0 18px rgba(181, 18, 42, 0.4)',
+                border: '2px solid var(--hu-crimson-bright)',
+                boxShadow: '0 0 18px rgba(var(--hu-accent-deep-rgb), 0.4)',
               }}
             />
           </div>
@@ -147,7 +147,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="hu-metallic-text" style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '0.1em' }}>
               {participant.name}
             </div>
-            <div style={{ fontSize: '0.72rem', color: '#E11D38', marginTop: '4px', letterSpacing: '0.12em' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--hu-crimson-bright)', marginTop: '4px', letterSpacing: '0.12em' }}>
               {participant.role}
             </div>
 
@@ -191,8 +191,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   style={{
                     fontSize: '0.58rem',
                     padding: '3px 8px',
-                    background: 'rgba(48, 0, 9, 0.7)',
-                    border: '1px solid rgba(181, 18, 42, 0.5)',
+                    background: 'rgba(var(--hu-panel-tint-rgb), 0.7)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.5)',
                     color: '#D8D2C5',
                   }}
                 >

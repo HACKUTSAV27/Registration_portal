@@ -8,6 +8,10 @@
   --hu-crimson-bright: #e11d38;
   --hu-crimson-deep: #6b0817;
   --hu-crimson-glow: rgba(181, 18, 42, 0.45);
+  --hu-accent-rgb: 225, 29, 56;
+  --hu-accent-deep-rgb: 181, 18, 42;
+  --hu-panel-tint-rgb: 48, 0, 9;
+  --hu-well-bg: rgba(9, 6, 8, 0.65);
   --hu-cream-silver: #d8d2c5;
   --hu-silver-highlight: #f3efe8;
   --hu-muted-silver: #99969a;
@@ -52,4 +56,45 @@
     0 0 28px -12px rgba(181, 18, 42, 0.25);
   --hu-shadow-glow: 0 0 24px rgba(181, 18, 42, 0.35),
     inset 0 1px 0 rgba(216, 210, 197, 0.14);
+}
+
+/* Light Mode: Brushed Steel-Slate & Electric Blue HUD (Reference Design) */
+html[data-theme='light'] {
+  --hu-obsidian: #2a323f;
+  --hu-obsidian-elevated: #333d4c;
+  --hu-burgundy: #243447;
+  --hu-burgundy-soft: rgba(34, 48, 66, 0.72);
+  --hu-crimson: #0ea5e9;
+  --hu-crimson-bright: #38bdf8;
+  --hu-crimson-deep: #0369a1;
+  --hu-crimson-glow: rgba(14, 165, 233, 0.48);
+  --hu-accent-rgb: 56, 189, 248;
+  --hu-accent-deep-rgb: 14, 165, 233;
+  --hu-panel-tint-rgb: 30, 52, 76;
+  --hu-well-bg: rgba(34, 42, 56, 0.78);
+  --hu-accent-blue: #38bdf8;
+  --hu-cream-silver: #e6edf7;
+  --hu-silver-highlight: #ffffff;
+  --hu-muted-silver: #a7b4c8;
+  --hu-dim-silver: #758298;
+
+  --hu-grad-silver: linear-gradient(180deg, #ffffff 0%, #e6edf7 58%, #9fb0c7 100%);
+  --hu-grad-crimson: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 52%, #0369a1 100%);
+  --hu-grad-surface: linear-gradient(
+    155deg,
+    rgba(56, 66, 82, 0.88) 0%,
+    rgba(40, 48, 61, 0.92) 58%,
+    rgba(30, 36, 46, 0.95) 100%
+  );
+  --hu-grad-border: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.65) 0%,
+    rgba(226, 232, 240, 0.42) 52%,
+    rgba(14, 165, 233, 0.55) 100%
+  );
+
+  --hu-shadow-card: 0 18px 42px -18px rgba(8, 14, 26, 0.65),
+    0 0 26px -12px rgba(14, 165, 233, 0.28);
+  --hu-shadow-glow: 0 0 24px rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }

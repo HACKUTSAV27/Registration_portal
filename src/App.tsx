@@ -14,8 +14,8 @@ import type {
 } from './types/dashboard';
 import type { TeamTicketData } from './types/tickets';
 import { AdminPortal } from './views/admin/AdminPortal';
-import { AboutPage } from './views/AboutPage';
 import { AboutView } from './views/AboutView';
+import { EventDetailsPage } from './views/EventDetailsPage';
 import { AnnouncementsView } from './views/AnnouncementsView';
 import { ContactView } from './views/ContactView';
 import { DashboardOverview } from './views/DashboardOverview';
@@ -275,7 +275,7 @@ export const App: React.FC = () => {
     return (
       <>
         <GlobalBackground />
-        <AboutPage
+        <EventDetailsPage
           onBackHome={() => navigateRoute('/')}
           onRegister={() =>
             navigateRoute(
@@ -479,6 +479,14 @@ export const App: React.FC = () => {
         <DashboardLayout
           participant={data.participant}
           announcements={data.announcements}
+          countdownConfig={
+            activeNav === 'payment'
+              ? {
+                  registrationOpenISO: data.eventConfig.registrationOpenISO,
+                  registrationCloseISO: data.eventConfig.registrationCloseISO,
+                }
+              : undefined
+          }
           pendingTeamRequests={data.team.pendingJoinRequests?.length ?? 0}
           activeNav={activeNav}
           onSelectNav={setActiveNav}
@@ -585,6 +593,11 @@ export const App: React.FC = () => {
           {activeNav === 'payment' && (
             <PaymentView
               payment={data.payment}
+              participant={data.participant}
+              team={data.team}
+              ticket={data.ticket}
+              eventConfig={data.eventConfig}
+              onOpenTicket={() => setActiveNav('ticket')}
               onSubmitPayment={async (payload) => {
                 const res = await api.submitPayment(payload);
                 setData((prev) => (prev ? { ...prev, payment: res.payment } : prev));

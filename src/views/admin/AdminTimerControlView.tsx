@@ -62,7 +62,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
           featured
           title="CENTRAL EVENT TIMER CONTROL"
           subtitle="BROADCASTS LIVE TO PARTICIPANT, HACKCREW & ADMIN"
-          icon={<IconTimer size={17} color="#E11D38" />}
+          icon={<IconTimer size={17} color="var(--hu-crimson-bright)" />}
           headerRight={
             <StatusIndicator
               label={live.status.toUpperCase()}
@@ -112,7 +112,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
             </div>
 
             {confirmAction === 'reset' && (
-              <div style={{ padding: '12px', background: 'rgba(48,0,9,0.7)', border: '1px solid #E11D38' }}>
+              <div style={{ padding: '12px', background: 'rgba(var(--hu-panel-tint-rgb),0.7)', border: '1px solid var(--hu-crimson-bright)' }}>
                 <div style={{ fontSize: '0.68rem', color: '#F3EFE8', fontWeight: 700, marginBottom: '8px' }}>
                   CONFIRM TIMER RESET TO {(eventTimer.durationSeconds / 3600).toFixed(1)} HOURS?
                 </div>
@@ -130,7 +130,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
             <div style={{ fontSize: '0.64rem', color: '#99969A', lineHeight: 1.6, borderTop: '1px solid rgba(153,150,154,0.16)', paddingTop: '10px' }}>
               <div>START TIME: <strong style={{ color: '#D8D2C5' }}>{eventTimer.startedAt ? new Date(eventTimer.startedAt).toLocaleString() : 'NOT STARTED'}</strong></div>
               <div>LAST UPDATED: <strong style={{ color: '#D8D2C5' }}>{new Date(eventTimer.lastUpdatedAt).toLocaleString()}</strong></div>
-              <div>LAST ACTION BY: <strong style={{ color: '#E11D38' }}>{eventTimer.updatedBy}</strong></div>
+              <div>LAST ACTION BY: <strong style={{ color: 'var(--hu-crimson-bright)' }}>{eventTimer.updatedBy}</strong></div>
             </div>
 
             {feedback && (
@@ -198,7 +198,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
             </div>
 
             {confirmAction === 'duration' ? (
-              <div style={{ padding: '12px', background: 'rgba(48,0,9,0.7)', border: '1px solid #E11D38' }}>
+              <div style={{ padding: '12px', background: 'rgba(var(--hu-panel-tint-rgb),0.7)', border: '1px solid var(--hu-crimson-bright)' }}>
                 <div style={{ fontSize: '0.66rem', color: '#F3EFE8', fontWeight: 700, marginBottom: '8px' }}>
                   APPLY {hours}H {minutes}M DURATION & RESET TIMER?
                 </div>
@@ -246,7 +246,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
               }}
             >
               <div>
-                <strong style={{ color: '#E11D38' }}>{entry.action.toUpperCase()}</strong>
+                <strong style={{ color: 'var(--hu-crimson-bright)' }}>{entry.action.toUpperCase()}</strong>
                 <span style={{ color: '#D8D2C5', marginLeft: '10px' }}>{entry.detail}</span>
               </div>
               <div className="hu-tabular" style={{ fontSize: '0.62rem', color: '#99969A' }}>

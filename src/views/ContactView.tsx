@@ -59,7 +59,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
               <div className="hu-tabular" style={{ color: '#D8D2C5', fontWeight: 700 }}>
                 {org.phone}
               </div>
-              <div style={{ color: '#E11D38' }}>{org.email}</div>
+              <div style={{ color: 'var(--hu-crimson-bright)' }}>{org.email}</div>
               <div style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.1em' }}>
                 ACTIVE: {org.availability}
               </div>
@@ -73,7 +73,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
           featured
           title={mode === 'message' ? 'CONTACT ORGANIZERS' : 'SUBMIT OFFICIAL REQUEST'}
           subtitle="DIRECT COMMAND CHANNEL"
-          icon={<IconContact size={17} color="#E11D38" />}
+          icon={<IconContact size={17} color="var(--hu-crimson-bright)" />}
           headerRight={
             onSubmitRequest && (
               <div style={{ display: 'flex', gap: '6px' }}>
@@ -177,11 +177,11 @@ export const ContactView: React.FC<ContactViewProps> = ({
                     style={{
                       padding: '12px 14px',
                       background: 'rgba(10, 6, 8, 0.72)',
-                      border: '1px solid rgba(181, 18, 42, 0.3)',
+                      border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.3)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                      <span className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38', fontWeight: 700 }}>
+                      <span className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                         {t.id} // {t.category.toUpperCase()}
                       </span>
                       <StatusIndicator
@@ -201,8 +201,8 @@ export const ContactView: React.FC<ContactViewProps> = ({
                         style={{
                           marginTop: '8px',
                           padding: '8px 10px',
-                          background: 'rgba(48, 0, 9, 0.45)',
-                          borderLeft: '2px solid #E11D38',
+                          background: 'rgba(var(--hu-panel-tint-rgb), 0.45)',
+                          borderLeft: '2px solid var(--hu-crimson-bright)',
                           fontSize: '0.68rem',
                           color: '#D8D2C5',
                         }}
@@ -218,11 +218,11 @@ export const ContactView: React.FC<ContactViewProps> = ({
                     style={{
                       padding: '12px 14px',
                       background: 'rgba(10, 6, 8, 0.72)',
-                      border: '1px solid rgba(181, 18, 42, 0.3)',
+                      border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.3)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                      <span className="hu-tabular" style={{ fontSize: '0.62rem', color: '#E11D38', fontWeight: 700 }}>
+                      <span className="hu-tabular" style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                         {r.id} // {r.category.toUpperCase()}
                       </span>
                       <StatusIndicator
@@ -243,8 +243,8 @@ export const ContactView: React.FC<ContactViewProps> = ({
                         style={{
                           marginTop: '8px',
                           padding: '7px 10px',
-                          background: 'rgba(48, 0, 9, 0.45)',
-                          borderLeft: '2px solid #E11D38',
+                          background: 'rgba(var(--hu-panel-tint-rgb), 0.45)',
+                          borderLeft: '2px solid var(--hu-crimson-bright)',
                           fontSize: '0.66rem',
                           color: '#D8D2C5',
                         }}

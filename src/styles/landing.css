@@ -729,3 +729,33 @@
     padding: 24px 20px;
   }
 }
+
+/* ---------------- Light Mode Overrides (Brushed Steel-Slate & Electric Blue HUD) ---------------- */
+html[data-theme='light'] .hu-landing {
+  --lp-obsidian: transparent;
+  --lp-surface: rgba(48, 57, 72, 0.88);
+  --lp-surface-strong: rgba(38, 46, 59, 0.94);
+  --lp-crimson: #0ea5e9;
+  --lp-crimson-bright: #38bdf8;
+  --lp-deep-crimson: #0369a1;
+  --lp-cream: #e6edf7;
+  --lp-highlight: #ffffff;
+  --lp-muted: #a7b4c8;
+  --lp-line: rgba(226, 232, 240, 0.22);
+  --lp-line-crimson: rgba(56, 189, 248, 0.52);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-header {
+  background: linear-gradient(180deg, rgba(46, 55, 69, 0.92) 0%, rgba(33, 40, 52, 0.88) 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 8px 30px rgba(10, 16, 28, 0.45);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-nav-link.is-active::after {
+  background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-mobile-drawer {
+  background: rgba(36, 44, 57, 0.96);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.42);
+}

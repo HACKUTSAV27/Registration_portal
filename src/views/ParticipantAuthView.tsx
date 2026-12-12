@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import type { RegisterParticipantPayload } from '../services/api';
 
 export interface ParticipantAuthViewProps {
@@ -96,6 +97,9 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
         padding: '24px 16px',
       }}
     >
+      <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+        <ThemeToggleButton compact />
+      </div>
       <MetallicCard
         featured
         style={{
@@ -108,7 +112,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
           <div className="hu-metallic-text" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.16em' }}>
             HACKUTSAV &apos;27
           </div>
-          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
+          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
             PARTICIPANT ACCESS PORTAL
           </div>
 

@@ -51,7 +51,7 @@ export const AdminPaymentsView: React.FC<AdminPaymentsViewProps> = ({
         featured
         title="PAYMENT HISTORY & RECONCILIATION"
         subtitle={`VERIFIED COLLECTION (FILTERED): INR ${totalCollected.toLocaleString('en-IN')}/-`}
-        icon={<IconPayment size={17} color="#E11D38" />}
+        icon={<IconPayment size={17} color="var(--hu-crimson-bright)" />}
       >
         <div className="hu-three-col" style={{ marginBottom: '16px' }}>
           <input
@@ -88,13 +88,13 @@ export const AdminPaymentsView: React.FC<AdminPaymentsViewProps> = ({
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {filtered.map((p) => (
-            <div key={p.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(181,18,42,0.3)' }}>
+            <div key={p.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '10px', alignItems: 'center' }}>
                 <div>
                   <div className="hu-tabular" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#D8D2C5' }}>
                     {p.id} // {p.transactionRef} — {p.currency} {p.amount}/-
                   </div>
-                  <div style={{ fontSize: '0.64rem', color: '#E11D38', marginTop: '3px' }}>
+                  <div style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', marginTop: '3px' }}>
                     {p.participantName} ({p.participantId}) · TEAM: {p.teamName}
                   </div>
                   <div style={{ fontSize: '0.62rem', color: '#99969A', marginTop: '2px' }}>
@@ -171,7 +171,7 @@ export const AdminPaymentsView: React.FC<AdminPaymentsViewProps> = ({
           {auditLog.map((a) => (
             <div key={a.id} style={{ padding: '9px 12px', background: 'rgba(9,6,8,0.7)', border: '1px solid rgba(153,150,154,0.16)', fontSize: '0.68rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                <strong style={{ color: '#E11D38' }}>{a.paymentId}</strong>: {a.previousStatus} →{' '}
+                <strong style={{ color: 'var(--hu-crimson-bright)' }}>{a.paymentId}</strong>: {a.previousStatus} →{' '}
                 <strong style={{ color: '#D8D2C5' }}>{a.newStatus}</strong> — {a.evidenceNote}
               </div>
               <span className="hu-tabular" style={{ color: '#99969A', fontSize: '0.6rem' }}>

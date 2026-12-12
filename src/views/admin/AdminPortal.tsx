@@ -17,6 +17,7 @@ import {
 } from '../../components/HudIcons';
 import { MetallicButton } from '../../components/MetallicButton';
 import { MetallicCard } from '../../components/MetallicCard';
+import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { api } from '../../services/api';
 import type {
   AdminDashboardPayload,
@@ -193,13 +194,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (!authAdmin) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+          <ThemeToggleButton compact />
+        </div>
         <MetallicCard featured style={{ maxWidth: '440px', width: '100%', padding: '28px 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', textAlign: 'center', marginBottom: '20px' }}>
             <HackUtsavLogo size={48} />
             <div className="hu-metallic-text" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.16em' }}>
               HACKUTSAV ADMIN
             </div>
-            <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: '#E11D38' }}>
+            <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
               EVENT MANAGEMENT COMMAND CENTER
             </div>
           </div>
@@ -252,11 +256,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (mustChangePassword || !data) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+          <ThemeToggleButton compact />
+        </div>
         <MetallicCard
           featured
           title="MANDATORY INITIAL PASSWORD CHANGE"
           subtitle="SECURITY POLICY: UPDATE BOOTSTRAP PASSWORD BEFORE ACCESSING ADMIN DASHBOARD"
-          icon={<IconShield size={18} color="#E11D38" />}
+          icon={<IconShield size={18} color="var(--hu-crimson-bright)" />}
           style={{ maxWidth: '480px', width: '100%' }}
         >
           <form onSubmit={handleForcedPasswordChange} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

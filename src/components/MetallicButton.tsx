@@ -41,6 +41,7 @@ export const MetallicButton: React.FC<MetallicButtonProps> = ({
   return (
     <button
       {...rest}
+      className={`hu-btn hu-btn--${variant} ${rest.className ?? ''}`.trim()}
       disabled={disabled}
       style={{
         display: 'inline-flex',
