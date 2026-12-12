@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type {
   AdminDashboardPayload,
   AdminOverviewStats,
@@ -24,12 +25,283 @@ import type {
   VolunteerDashboardPayload,
   VolunteerProfile,
 } from '../../src/types/dashboard.js';
-import { hashPasswordArgon2id } from '../security/auth.js';
+import type {
+  TeamTicketData,
+  TeamTicketMember,
+} from '../../src/types/tickets.js';
+import { env } from '../config/env.js';
+import { TtlCache } from '../lib/cache.js';
+import { formatTicketQrText, hashPasswordArgon2id } from '../security/auth.js';
 import {
   sbInsert,
   sbSelect,
   sbSelectSingle,
+  sbUpdate,
 } from './supabaseClient.js';
+
+export const sharedCache = new TtlCache(256);
+
+export const MAX_TEAM_MEMBERS = 4;
+
+export function resolveTeamMemberCap(
+  team?: Pick<DbTeamRow, 'max_members'> | null
+): number {
+  return Math.min(MAX_TEAM_MEMBERS, Math.max(1, team?.max_members || MAX_TEAM_MEMBERS));
+}
+
+/**
+ * Resolves whether a team's registration payment is complete & verified.
+ * Future Razorpay verification webhooks/callbacks should set both
+ * `payments.verification_status = 'verified'` and `teams.payment_status = 'Verified'`.
+ */
+export function isTeamPaymentVerified(
+  teamRow: Pick<DbTeamRow, 'payment_status'> | null | undefined,
+  latestPay?: Pick<DbPaymentRow, 'verification_status'> | null
+): boolean {
+  if (!teamRow || teamRow.payment_status !== 'Verified') {
+    return false;
+  }
+  return !latestPay || latestPay.verification_status === 'verified';
+}
+
+export function resolveTeamPaymentStatus(
+  teamRow: Pick<DbTeamRow, 'payment_status'> | null | undefined,
+  latestPay?: Pick<DbPaymentRow, 'verification_status'> | null
+): TeamTicketData['paymentStatus'] {
+  if (isTeamPaymentVerified(teamRow, latestPay)) {
+    return 'Verified';
+  }
+  if (latestPay) {
+    const mapped = mapDbPaymentStatusToUi(latestPay.verification_status);
+    return mapped === 'Verified' ? 'Pending' : mapped;
+  }
+  return teamRow?.payment_status === 'Verified' ? 'Pending' : teamRow?.payment_status || 'Pending';
+}
+
+export async function issueTicketForParticipant(params: {
+  userId: number;
+  participantCode: string;
+  participantName: string;
+  teamId: number;
+  paymentId: number | null;
+  seatZone: string;
+  registrationStatus: RegistrationStatus;
+}): Promise<DbTicketRow> {
+  const existing = await sbSelectSingle<DbTicketRow>(
+    'tickets',
+    `user_id=eq.${params.userId}&select=*`
+  );
+  if (existing) {
+    return existing;
+  }
+
+  const suffix = crypto.randomInt(10, 99);
+  const uniqueCode = `HU27-PASS-${params.participantCode.slice(-4)}-${suffix}`;
+  const pin = String(crypto.randomInt(1000, 9999));
+  const qrPayload = formatTicketQrText({
+    name: params.participantName,
+    participantId: params.participantCode,
+  });
+
+  try {
+    const [inserted] = await sbInsert<DbTicketRow>('tickets', {
+      user_id: params.userId,
+      unique_code: uniqueCode,
+      team_id: params.teamId,
+      payment_id: params.paymentId,
+      entry_status: 'not_checked_in',
+      pass_type: 'FULL ACCESS // 24-HR HACKER PASS',
+      seat_zone: params.seatZone || 'PENDING BAY',
+      qr_payload: qrPayload,
+      registration_status: params.registrationStatus,
+      gate_pass_pin: pin,
+    });
+    if (inserted) return inserted;
+  } catch (err) {
+    const fallback = await sbSelectSingle<DbTicketRow>(
+      'tickets',
+      `user_id=eq.${params.userId}&select=*`
+    );
+    if (fallback) return fallback;
+    throw err;
+  }
+
+  const fetched = await sbSelectSingle<DbTicketRow>(
+    'tickets',
+    `user_id=eq.${params.userId}&select=*`
+  );
+  if (!fetched) {
+    throw new Error('Failed to issue participant ticket.');
+  }
+  return fetched;
+}
+
+export function ensureTicketQrPayload(
+  ticketRow: DbTicketRow,
+  participantId: string,
+  participantName: string
+): string {
+  const expected = formatTicketQrText({
+    name: participantName,
+    participantId,
+  });
+  if (ticketRow.qr_payload === expected) {
+    return expected;
+  }
+  ticketRow.qr_payload = expected;
+  void sbUpdate('tickets', `user_id=eq.${ticketRow.user_id}`, { qr_payload: expected }).catch(
+    () => {}
+  );
+  return expected;
+}
+
+export function invalidateConfigCache(): void {
+  sharedCache.delete('event_config');
+}
+
+export function invalidateTimerCache(): void {
+  sharedCache.delete('event_timer_raw');
+}
+
+export function invalidateScheduleCache(): void {
+  sharedCache.delete('event_schedule');
+}
+
+export function invalidateMealSlotsCache(): void {
+  sharedCache.delete('meal_slots');
+}
+
+export function invalidateAnnouncementsCache(): void {
+  sharedCache.delete('announcements');
+}
+
+export function invalidateAllSharedCaches(): void {
+  sharedCache.clear();
+}
+
+function escapePostgrestIlike(raw: string): string {
+  return raw.replace(/[\\%_*(),]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * Targeted indexed user lookup by email, username, or participant_code.
+ * Replaces full-table users scans under high traffic.
+ */
+export async function findUserByIdentifier(identifier: string): Promise<DbUserRow | null> {
+  const clean = identifier.trim();
+  if (!clean) return null;
+  const lower = clean.toLowerCase();
+  const upper = clean.toUpperCase();
+  const ilikeEscaped = escapePostgrestIlike(lower);
+
+  const exact = await sbSelectSingle<DbUserRow>(
+    'users',
+    `or=(email.eq.${encodeURIComponent(lower)},username.eq.${encodeURIComponent(lower)},participant_code.eq.${encodeURIComponent(upper)})&select=*`
+  );
+  if (exact) return exact;
+
+  return sbSelectSingle<DbUserRow>(
+    'users',
+    `or=(email.ilike.${encodeURIComponent(ilikeEscaped)},username.ilike.${encodeURIComponent(ilikeEscaped)},participant_code.ilike.${encodeURIComponent(ilikeEscaped)})&select=*`
+  );
+}
+
+/**
+ * Targeted team lookup by numeric ID, TEAM-<id>, or team_code.
+ */
+export async function findTeamByCodeOrId(codeOrId: string): Promise<DbTeamRow | null> {
+  const clean = codeOrId.trim();
+  if (!clean) return null;
+  const upper = clean.toUpperCase();
+  const numMatch = upper.match(/^(?:TEAM-)?(\d+)$/);
+  if (numMatch) {
+    return sbSelectSingle<DbTeamRow>(
+      'teams',
+      `or=(team_id.eq.${numMatch[1]},team_code.eq.${encodeURIComponent(upper)})&select=*`
+    );
+  }
+  return sbSelectSingle<DbTeamRow>(
+    'teams',
+    `team_code=eq.${encodeURIComponent(upper)}&select=*`
+  );
+}
+
+/**
+ * Exact Team Code lookup (used by participants joining via shared code).
+ */
+export async function findTeamByCode(teamCode: string): Promise<DbTeamRow | null> {
+  const clean = teamCode.trim().toUpperCase();
+  if (!clean || !clean.startsWith('HU27-')) return null;
+  return sbSelectSingle<DbTeamRow>(
+    'teams',
+    `team_code=eq.${encodeURIComponent(clean)}&select=*`
+  );
+}
+
+/**
+ * Generates a unique, collision-checked Team Code on the backend.
+ */
+export async function generateUniqueTeamCode(teamName: string): Promise<string> {
+  const prefix =
+    teamName
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 5) || 'SQUAD';
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const candidate = `HU27-${prefix}-${suffix}`;
+    const existing = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_code=eq.${encodeURIComponent(candidate)}&select=team_id`
+    );
+    if (!existing) return candidate;
+  }
+  return `HU27-${prefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+export function buildTeamGmailInviteUrls(params: {
+  toEmail: string;
+  teamName: string;
+  teamCode: string;
+  leaderName: string;
+  memberName?: string;
+  portalUrl?: string;
+}): { gmailComposeUrl: string; mailtoUrl: string } {
+  const greeting = params.memberName?.trim() ? `Hi ${params.memberName.trim()},` : 'Hi there,';
+  const portalLine = params.portalUrl ? ` at ${params.portalUrl}` : '';
+  const subject = `Join Team ${params.teamName} for HACKUTSAV '27 (Code: ${params.teamCode})`;
+  const body = [
+    greeting,
+    '',
+    `${params.leaderName} has invited you to join team "${params.teamName}" for HACKUTSAV '27.`,
+    '',
+    `Team Code: ${params.teamCode}`,
+    '',
+    'How to join:',
+    `1. Register or sign in on the HACKUTSAV '27 Participant Portal${portalLine}.`,
+    '2. Open the "My Team" page from the sidebar.',
+    `3. Select "Join Team" and enter the Team Code: ${params.teamCode}`,
+    '',
+    "See you at HACKUTSAV '27!",
+  ].join('\n');
+
+  const gmailParams = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: params.toEmail,
+    su: subject,
+    body,
+  });
+  const mailtoParams = new URLSearchParams({
+    subject,
+    body,
+  });
+
+  return {
+    gmailComposeUrl: `https://mail.google.com/mail/?${gmailParams.toString()}`,
+    mailtoUrl: `mailto:${encodeURIComponent(params.toEmail)}?${mailtoParams.toString().replace(/\+/g, '%20')}`,
+  };
+}
 
 // ============================================================================
 // DB ROW TYPES
@@ -419,39 +691,71 @@ export function computeLiveTimerSnapshot(
 }
 
 export async function getLiveEventTimer(): Promise<SharedEventTimer> {
-  const [timerRow, auditRows] = await Promise.all([
-    sbSelectSingle<DbEventTimerRow>('event_timer', 'id=eq.1&select=*'),
-    sbSelect<DbTimerAuditRow>('timer_audit_logs', 'select=*&order=id.desc&limit=50'),
-  ]);
-  if (!timerRow) {
-    throw new Error('event_timer singleton row missing in Supabase.');
-  }
-  return computeLiveTimerSnapshot(timerRow, auditRows);
+  const cached = await sharedCache.getOrLoad(
+    'event_timer_raw',
+    env.timerCacheTtlMs,
+    async () => {
+      const [timerRow, auditRows] = await Promise.all([
+        sbSelectSingle<DbEventTimerRow>('event_timer', 'id=eq.1&select=*'),
+        sbSelect<DbTimerAuditRow>('timer_audit_logs', 'select=*&order=id.desc&limit=50'),
+      ]);
+      if (!timerRow) {
+        throw new Error('event_timer singleton row missing in Supabase.');
+      }
+      return { timerRow, auditRows };
+    }
+  );
+  return computeLiveTimerSnapshot(cached.timerRow, cached.auditRows);
 }
 
 export async function getEventConfig(): Promise<{
   config: EventConfig;
   upiId: string;
   feePerTeam: number;
+  organizers: OrganizerContact[];
 }> {
-  const row = await sbSelectSingle<DbEventConfigRow>('event_config', 'id=eq.1&select=*');
-  if (!row) {
-    throw new Error('event_config singleton row missing in Supabase.');
-  }
-  return {
-    config: {
-      eventName: row.event_name,
-      tagline: row.tagline,
-      timezone: row.timezone,
-      registrationOpenISO: row.registration_open_iso,
-      registrationCloseISO: row.registration_close_iso,
-      hackathonStartISO: row.hackathon_start_iso,
-      prizeHighlight: row.prize_highlight,
-      venue: row.venue,
-    },
-    upiId: row.upi_id,
-    feePerTeam: row.fee_per_team,
-  };
+  return sharedCache.getOrLoad('event_config', env.sharedCacheTtlMs * 5, async () => {
+    const row = await sbSelectSingle<DbEventConfigRow>('event_config', 'id=eq.1&select=*');
+    if (!row) {
+      throw new Error('event_config singleton row missing in Supabase.');
+    }
+    return {
+      config: {
+        eventName: row.event_name,
+        tagline: row.tagline,
+        timezone: row.timezone,
+        registrationOpenISO: row.registration_open_iso,
+        registrationCloseISO: row.registration_close_iso,
+        hackathonStartISO: row.hackathon_start_iso,
+        prizeHighlight: row.prize_highlight,
+        venue: row.venue,
+      },
+      upiId: row.upi_id,
+      feePerTeam: row.fee_per_team,
+      organizers:
+        Array.isArray(row.organizers) && row.organizers.length > 0
+          ? row.organizers
+          : DEFAULT_ORGANIZERS,
+    };
+  });
+}
+
+export function getCachedScheduleRows(): Promise<DbScheduleRow[]> {
+  return sharedCache.getOrLoad('event_schedule', env.sharedCacheTtlMs, () =>
+    sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc')
+  );
+}
+
+export function getCachedMealSlotRows(): Promise<DbMealSlotRow[]> {
+  return sharedCache.getOrLoad('meal_slots', env.sharedCacheTtlMs * 5, () =>
+    sbSelect<DbMealSlotRow>('meal_slots', 'select=*&order=meal_slot_id.asc')
+  );
+}
+
+export function getCachedAnnouncementRows(): Promise<DbAnnouncementRow[]> {
+  return sharedCache.getOrLoad('announcements', env.sharedCacheTtlMs, () =>
+    sbSelect<DbAnnouncementRow>('announcements', 'select=*&order=id.desc')
+  );
 }
 
 export function sanitizeVolunteer(u: DbUserRow): VolunteerProfile {
@@ -514,8 +818,19 @@ const DEFAULT_ORGANIZERS: OrganizerContact[] = [
 ];
 
 let bootstrapped = false;
+let bootstrapPromise: Promise<void> | null = null;
 
 export async function bootstrapSupabaseStore(): Promise<void> {
+  if (bootstrapped) return;
+  if (bootstrapPromise) return bootstrapPromise;
+
+  bootstrapPromise = runBootstrap().finally(() => {
+    bootstrapPromise = null;
+  });
+  return bootstrapPromise;
+}
+
+async function runBootstrap(): Promise<void> {
   if (bootstrapped) return;
 
   // 1. event_config
@@ -582,7 +897,7 @@ export async function bootstrapSupabaseStore(): Promise<void> {
       contact_number: '+91 98100 00027',
       participant_code: 'ADMIN-001',
       username: adminUser,
-      password_hash: hashPasswordArgon2id(adminPass),
+      password_hash: await hashPasswordArgon2id(adminPass),
       must_change_password: true,
       display_role: 'CHIEF EVENT ADMINISTRATOR',
       active: true,
@@ -822,15 +1137,15 @@ export async function buildParticipantDashboardPayload(
     getLiveEventTimer(),
     sbSelectSingle<DbTicketRow>('tickets', `user_id=eq.${userId}&select=*`),
     sbSelect<DbTeamMemberRow>('team_members', `user_id=eq.${userId}&select=*`),
-    sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc'),
+    getCachedScheduleRows(),
     sbSelect<{ schedule_id: number }>('user_schedule_bookmarks', `user_id=eq.${userId}&select=schedule_id`),
-    sbSelect<DbMealSlotRow>('meal_slots', 'select=*&order=meal_slot_id.asc'),
+    getCachedMealSlotRows(),
     sbSelect<{ meal_slot_id: number; confirmed: boolean }>(
       'user_meal_preferences',
       `user_id=eq.${userId}&select=meal_slot_id,confirmed`
     ),
     sbSelect<{ meal_slot_id: number }>('meal_redemptions', `user_id=eq.${userId}&select=meal_slot_id`),
-    sbSelect<DbAnnouncementRow>('announcements', 'select=*&order=id.desc'),
+    getCachedAnnouncementRows(),
     sbSelect<{ announcement_id: number }>('user_announcement_reads', `user_id=eq.${userId}&select=announcement_id`),
     sbSelect<DbContactMessageRow>('contact_messages', `user_id=eq.${userId}&select=*&order=id.desc`),
     sbSelect<DbParticipantRequestRow>('participant_requests', `user_id=eq.${userId}&select=*&order=id.desc`),
@@ -901,7 +1216,7 @@ export async function buildParticipantDashboardPayload(
         projectName: teamRow.project_name || '',
         projectSummary: teamRow.project_summary || '',
         repoUrl: teamRow.repo_url || '',
-        maxMembers: teamRow.max_members || 4,
+        maxMembers: resolveTeamMemberCap(teamRow),
         tableNumber: teamRow.table_number || 'PENDING BAY',
         mentorAssigned: teamRow.mentor_assigned || 'Pending Assignment',
         members: allTeamMembers.map((m) => {
@@ -943,45 +1258,45 @@ export async function buildParticipantDashboardPayload(
         members: [],
       };
 
-  const ticketInfo: TicketInfo = ticketRow
-    ? {
-        participantId: pCode,
-        ticketCode: ticketRow.unique_code,
-        passType: ticketRow.pass_type,
-        seatZone: ticketRow.seat_zone || teamInfo.tableNumber,
-        qrPayload:
-          ticketRow.qr_payload ||
-          JSON.stringify({
-            event: 'HACKUTSAV_27',
-            participantId: pCode,
-            ticketCode: ticketRow.unique_code,
-            team: teamInfo.name,
-            status: teamRow?.registration_status?.toUpperCase() || 'PENDING',
-          }),
-        registrationStatus: teamRow?.registration_status || ticketRow.registration_status || 'Pending',
-        issuedAt: ticketRow.issued_at,
-        gatePassPin: ticketRow.gate_pass_pin || '0000',
-      }
-    : {
-        participantId: pCode,
-        ticketCode: `HU27-PASS-${pCode.slice(-4)}`,
-        passType: 'FULL ACCESS // 24-HR HACKER PASS',
-        seatZone: teamInfo.tableNumber,
-        qrPayload: JSON.stringify({ event: 'HACKUTSAV_27', participantId: pCode, team: teamInfo.name }),
-        registrationStatus: teamRow?.registration_status || 'Pending',
-        issuedAt: user.created_at,
-        gatePassPin: '0000',
-      };
-
   const latestPay = teamPayments[0];
-  const paymentInfo: PaymentInfo = {
-    status: latestPay
-      ? mapDbPaymentStatusToParticipant(latestPay.verification_status)
-      : teamRow?.payment_status === 'Verified'
+  const paymentVerified = isTeamPaymentVerified(teamRow, latestPay);
+  const resolvedUiPayStatus = resolveTeamPaymentStatus(teamRow, latestPay);
+  const participantPayStatus: PaymentStatus =
+    resolvedUiPayStatus === 'Verified'
       ? 'Verified'
-      : teamRow?.payment_status === 'Rejected'
+      : resolvedUiPayStatus === 'Rejected' || resolvedUiPayStatus === 'Failed'
       ? 'Rejected'
-      : 'Pending',
+      : 'Pending';
+
+  let ticketInfo: TicketInfo | null = null;
+  if (paymentVerified && teamRow) {
+    const pName = fullNameOf(user);
+    const activeTicket =
+      ticketRow ??
+      (await issueTicketForParticipant({
+        userId,
+        participantCode: pCode,
+        participantName: pName,
+        teamId: teamRow.team_id,
+        paymentId: latestPay?.payment_id ?? null,
+        seatZone: teamInfo.tableNumber,
+        registrationStatus: teamRow.registration_status || 'Pending',
+      }));
+    ticketInfo = {
+      participantId: pCode,
+      ticketCode: activeTicket.unique_code,
+      passType: activeTicket.pass_type,
+      seatZone: activeTicket.seat_zone || teamInfo.tableNumber,
+      qrPayload: ensureTicketQrPayload(activeTicket, pCode, pName),
+      registrationStatus:
+        teamRow.registration_status || activeTicket.registration_status || 'Pending',
+      issuedAt: activeTicket.issued_at,
+      gatePassPin: activeTicket.gate_pass_pin || '0000',
+    };
+  }
+
+  const paymentInfo: PaymentInfo = {
+    status: participantPayStatus,
     registrationStatus: teamRow?.registration_status || 'Pending',
     feePerTeam: cfgData.feePerTeam,
     currency: latestPay?.currency || 'INR',
@@ -1083,7 +1398,219 @@ export async function buildParticipantDashboardPayload(
     announcements,
     contactTickets,
     participantRequests,
-    organizers: DEFAULT_ORGANIZERS,
+    organizers: cfgData.organizers,
+  };
+}
+
+export async function buildTeamPaymentStatusPayload(userId: number): Promise<{
+  condition: 'REGISTRATION_PENDING' | 'PAYMENT_PENDING' | 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL';
+  statusLabel:
+    | 'Registration Pending'
+    | 'Payment Pending'
+    | 'Registration Completed – Payment Successful';
+  canDownloadReceipt: boolean;
+  teamId: string;
+  teamName: string;
+  memberCount: number;
+  payment: PaymentInfo;
+  verifiedRecord: PaymentInfo['history'][number] | null;
+} | null> {
+  const dash = await buildParticipantDashboardPayload(userId);
+  if (!dash) return null;
+
+  const regDone = dash.payment.registrationStatus === 'Confirmed';
+  const payVerified = dash.payment.status === 'Verified';
+  const canDownloadReceipt = regDone && payVerified;
+
+  const condition = canDownloadReceipt
+    ? 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL'
+    : !regDone
+    ? 'REGISTRATION_PENDING'
+    : 'PAYMENT_PENDING';
+
+  const statusLabel = canDownloadReceipt
+    ? 'Registration Completed – Payment Successful'
+    : !regDone
+    ? 'Registration Pending'
+    : 'Payment Pending';
+
+  const verifiedRecord = canDownloadReceipt
+    ? dash.payment.history.find((h) => h.status === 'Verified') ?? null
+    : null;
+
+  return {
+    condition,
+    statusLabel,
+    canDownloadReceipt,
+    teamId: dash.team.id,
+    teamName: dash.team.name,
+    memberCount: Math.max(1, dash.team.members.length),
+    payment: dash.payment,
+    verifiedRecord,
+  };
+}
+
+export async function buildTeamTicketsPayload(
+  userId: number
+): Promise<TeamTicketData | null> {
+  const user = await sbSelectSingle<DbUserRow>(
+    'users',
+    `user_id=eq.${userId}&role=eq.participant&select=*`
+  );
+  if (!user) return null;
+
+  const pCode = participantCodeOf(user);
+  const [ticketRow, memberRows, ledTeam] = await Promise.all([
+    sbSelectSingle<DbTicketRow>('tickets', `user_id=eq.${userId}&select=team_id`),
+    sbSelect<DbTeamMemberRow>('team_members', `user_id=eq.${userId}&select=team_id`),
+    sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${userId}&select=team_id`),
+  ]);
+
+  const teamId = ticketRow?.team_id ?? memberRows[0]?.team_id ?? ledTeam?.team_id ?? null;
+  if (!teamId) {
+    return {
+      currentParticipantId: pCode,
+      paymentStatus: 'Pending',
+      team: {
+        id: 'UNASSIGNED',
+        teamCode: 'NO-TEAM',
+        name: 'SOLO / UNASSIGNED',
+        domain: 'UNASSIGNED',
+        projectName: 'UNASSIGNED',
+        projectSummary: '',
+        repoUrl: '',
+        maxMembers: 4,
+        tableNumber: 'PENDING',
+        mentorAssigned: 'Pending Assignment',
+        members: [],
+      },
+      passes: [],
+    };
+  }
+
+  const [teamRow, allTeamMembers, teamPayments, existingTickets] = await Promise.all([
+    sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${teamId}&select=*`),
+    sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${teamId}&select=*&order=is_leader.desc,team_member_id.asc`
+    ),
+    sbSelect<DbPaymentRow>('payments', `team_id=eq.${teamId}&select=*&order=payment_id.desc&limit=1`),
+    sbSelect<DbTicketRow>('tickets', `team_id=eq.${teamId}&select=*`),
+  ]);
+
+  if (!teamRow) return null;
+
+  const memberUserIds = allTeamMembers
+    .map((m) => m.user_id)
+    .filter((id): id is number => typeof id === 'number');
+  const memberUsers =
+    memberUserIds.length > 0
+      ? await sbSelect<DbUserRow>('users', `user_id=in.(${memberUserIds.join(',')})&select=*`)
+      : [];
+  const memberUserMap = new Map(memberUsers.map((u) => [u.user_id, u]));
+
+  const members: TeamInfo['members'] = allTeamMembers.map((m) => {
+    const linkedUser = m.user_id ? memberUserMap.get(m.user_id) : undefined;
+    const mName = linkedUser ? fullNameOf(linkedUser) : m.member_name || m.invited_email;
+    const mCode = linkedUser
+      ? participantCodeOf(linkedUser)
+      : m.member_code || `INV-${m.team_member_id}`;
+    return {
+      id: mCode,
+      name: mName,
+      role: linkedUser?.display_role || m.member_role || 'Core Developer',
+      email: linkedUser?.email || m.invited_email,
+      avatarUrl: linkedUser
+        ? resolveAvatarUrl(linkedUser, m.is_leader)
+        : createAvatarSvg(mName, m.is_leader ? '#B5122A' : '#D8D2C5'),
+      hasCustomAvatar: Boolean(linkedUser?.has_custom_avatar),
+      isLeader: m.is_leader,
+      status: m.invite_status === 'accepted' ? 'Confirmed' : 'Pending',
+      skills: linkedUser && Array.isArray(linkedUser.skills) ? linkedUser.skills : ['Full-Stack'],
+      college: linkedUser?.college_name || m.college || '',
+      branch: linkedUser?.branch || m.branch || '',
+      github: linkedUser?.github_url || '',
+      bio: linkedUser?.bio || '',
+    };
+  });
+
+  const teamInfo: TeamInfo = {
+    id: teamIdStringOf(teamRow),
+    teamCode: teamCodeOf(teamRow),
+    name: teamRow.team_name,
+    domain: teamRow.domain_theme || '',
+    projectName: teamRow.project_name || '',
+    projectSummary: teamRow.project_summary || '',
+    repoUrl: teamRow.repo_url || '',
+    maxMembers: resolveTeamMemberCap(teamRow),
+    tableNumber: teamRow.table_number || 'PENDING BAY',
+    mentorAssigned: teamRow.mentor_assigned || 'Pending Assignment',
+    members,
+  };
+
+  const latestPay = teamPayments[0];
+  const paymentVerified = isTeamPaymentVerified(teamRow, latestPay);
+  const paymentStatus: TeamTicketData['paymentStatus'] = resolveTeamPaymentStatus(
+    teamRow,
+    latestPay
+  );
+
+  // Gate pass issuance/visibility strictly behind Verified payment status
+  if (!paymentVerified) {
+    return {
+      currentParticipantId: pCode,
+      paymentStatus,
+      team: teamInfo,
+      passes: [],
+    };
+  }
+
+  const ticketByUserId = new Map(existingTickets.map((t) => [t.user_id, t]));
+  const passes: TeamTicketMember[] = [];
+
+  for (let i = 0; i < allTeamMembers.length; i += 1) {
+    const m = allTeamMembers[i];
+    const memberUi = members[i];
+    if (!m.user_id) continue;
+
+    const linkedUser = memberUserMap.get(m.user_id);
+    if (!linkedUser) continue;
+
+    const memberCode = participantCodeOf(linkedUser);
+    const memberFullName = fullNameOf(linkedUser);
+    let ticket = ticketByUserId.get(linkedUser.user_id);
+
+    if (!ticket) {
+      ticket = await issueTicketForParticipant({
+        userId: linkedUser.user_id,
+        participantCode: memberCode,
+        participantName: memberFullName,
+        teamId: teamRow.team_id,
+        paymentId: latestPay?.payment_id ?? null,
+        seatZone: teamRow.table_number || 'PENDING BAY',
+        registrationStatus: teamRow.registration_status,
+      });
+    }
+
+    passes.push({
+      member: memberUi,
+      pass: {
+        participantId: memberCode,
+        ticketCode: ticket.unique_code,
+        qrPayload: ensureTicketQrPayload(ticket, memberCode, memberFullName),
+        passType: ticket.pass_type || 'FULL ACCESS // 24-HR HACKER PASS',
+        registrationStatus:
+          teamRow.registration_status || ticket.registration_status || 'Pending',
+        gatePassPin: ticket.gate_pass_pin || '0000',
+      },
+    });
+  }
+
+  return {
+    currentParticipantId: pCode,
+    paymentStatus,
+    team: teamInfo,
+    passes,
   };
 }
 
@@ -1099,8 +1626,8 @@ export async function buildVolunteerDashboardPayload(
   const [cfgData, timer, scheduleRows, annRows] = await Promise.all([
     getEventConfig(),
     getLiveEventTimer(),
-    sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc'),
-    sbSelect<DbAnnouncementRow>('announcements', 'select=*&order=id.desc'),
+    getCachedScheduleRows(),
+    getCachedAnnouncementRows(),
   ]);
 
   return {
@@ -1159,10 +1686,10 @@ export async function buildAdminDashboardPayload(): Promise<AdminDashboardPayloa
     sbSelect<DbTeamMemberRow>('team_members', 'select=*&order=is_leader.desc,team_member_id.asc'),
     sbSelect<DbPaymentRow>('payments', 'select=*&order=payment_id.desc'),
     sbSelect<DbPaymentAuditRow>('payment_audit_logs', 'select=*&order=audit_id.desc'),
-    sbSelect<DbScheduleRow>('event_schedule', 'select=*&order=sort_order.asc,id.asc'),
+    getCachedScheduleRows(),
     sbSelect<DbParticipantRequestRow>('participant_requests', 'select=*&order=id.desc'),
     sbSelect<DbContactMessageRow>('contact_messages', 'select=*&order=id.desc'),
-    sbSelect<DbAnnouncementRow>('announcements', 'select=*&order=id.desc'),
+    getCachedAnnouncementRows(),
   ]);
 
   if (!adminUser) {

@@ -38,12 +38,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
     college: '',
     branch: 'Computer Science & Engineering',
     year: '3rd Year (B.Tech)',
-    role: 'TEAM LEAD // FULL-STACK',
-    teamMode: 'create',
-    teamName: '',
-    domain: 'AI & AUTONOMOUS INFRASTRUCTURE',
-    projectName: '',
-    teamCode: '',
+    role: 'PARTICIPANT // BUILDER',
   });
 
   const [busy, setBusy] = useState(false);
@@ -244,61 +239,12 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.12em' }}>TEAM SETUP:</span>
-              <MetallicButton
-                type="button"
-                size="sm"
-                variant={regForm.teamMode === 'create' ? 'primary' : 'ghost'}
-                onClick={() => setRegForm((f) => ({ ...f, teamMode: 'create' }))}
-              >
-                CREATE NEW TEAM
-              </MetallicButton>
-              <MetallicButton
-                type="button"
-                size="sm"
-                variant={regForm.teamMode === 'join' ? 'primary' : 'ghost'}
-                onClick={() => setRegForm((f) => ({ ...f, teamMode: 'join' }))}
-              >
-                JOIN EXISTING TEAM
-              </MetallicButton>
-            </div>
-
-            {regForm.teamMode === 'create' ? (
-              <div className="hu-three-col">
-                <input
-                  className="hu-input"
-                  value={regForm.teamName}
-                  onChange={(e) => setRegForm((f) => ({ ...f, teamName: e.target.value }))}
-                  placeholder="Team Name"
-                  required
-                />
-                <input
-                  className="hu-input"
-                  value={regForm.domain}
-                  onChange={(e) => setRegForm((f) => ({ ...f, domain: e.target.value }))}
-                  placeholder="Hackathon Domain"
-                  required
-                />
-                <input
-                  className="hu-input"
-                  value={regForm.projectName}
-                  onChange={(e) => setRegForm((f) => ({ ...f, projectName: e.target.value }))}
-                  placeholder="Project Name"
-                  required
-                />
-              </div>
-            ) : (
-              <input
-                className="hu-input"
-                value={regForm.teamCode}
-                onChange={(e) => setRegForm((f) => ({ ...f, teamCode: e.target.value }))}
-                placeholder="Enter Team Code (e.g. HU27-VORTEX)"
-                required
-              />
-            )}
-
             {error && <div style={{ fontSize: '0.68rem', color: '#FCA5A5' }}>{error}</div>}
+
+            <div style={{ fontSize: '0.66rem', color: '#99969A', letterSpacing: '0.06em' }}>
+              You can create a new team or join an existing team with a Team Code on the{' '}
+              <strong style={{ color: '#D8D2C5' }}>My Team</strong> page right after registration.
+            </div>
 
             <MetallicButton type="submit" disabled={busy} style={{ width: '100%' }}>
               {busy ? 'CREATING ACCOUNT...' : 'REGISTER & OPEN PARTICIPANT DASHBOARD'}

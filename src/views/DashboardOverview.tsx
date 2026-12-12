@@ -172,7 +172,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   tone={mapRegistrationTone(payment.registrationStatus)}
                 />
                 <div style={{ fontSize: '0.64rem', color: '#99969A', letterSpacing: '0.08em' }}>
-                  {ticket.seatZone}
+                  {ticket?.seatZone || team.tableNumber}
                 </div>
               </div>
             </MetallicCard>
@@ -400,53 +400,77 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </MetallicCard>
         </div>
 
-        {/* My Ticket Card with Real Scannable QR Code */}
+        {/* My Ticket Card with Real Scannable QR Code (Gated behind payment verification) */}
         <div className="hu-col-4">
           <MetallicCard
             title="MY TICKET"
-            subtitle={ticket.ticketCode}
+            subtitle={ticket ? ticket.ticketCode : 'PAYMENT VERIFICATION REQUIRED'}
             icon={<IconTicket size={16} color="#E11D38" />}
             headerRight={
-              <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('ticket')}>
-                FULL PASS
-              </MetallicButton>
+              ticket ? (
+                <MetallicButton size="sm" variant="secondary" onClick={() => onNavigate('ticket')}>
+                  FULL PASS
+                </MetallicButton>
+              ) : (
+                <StatusIndicator compact label="LOCKED" tone="pending" />
+              )
             }
             style={{ height: '100%' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <QRCodeMatrix value={ticket.qrPayload} size={116} />
+            {ticket ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <QRCodeMatrix value={ticket.qrPayload} size={116} />
 
-              <div style={{ flex: 1, minWidth: '140px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div>
-                  <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    PARTICIPANT ID
+                <div style={{ flex: 1, minWidth: '140px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                      PARTICIPANT ID
+                    </div>
+                    <div
+                      className="hu-tabular"
+                      style={{ fontSize: '0.9rem', fontWeight: 800, color: '#D8D2C5', marginTop: '2px' }}
+                    >
+                      {ticket.participantId}
+                    </div>
                   </div>
-                  <div
-                    className="hu-tabular"
-                    style={{ fontSize: '0.9rem', fontWeight: 800, color: '#D8D2C5', marginTop: '2px' }}
-                  >
-                    {ticket.participantId}
-                  </div>
-                </div>
 
-                <div>
-                  <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    STATUS
+                  <div>
+                    <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                      STATUS
+                    </div>
+                    <div style={{ marginTop: '4px' }}>
+                      <StatusIndicator
+                        compact
+                        label={ticket.registrationStatus}
+                        tone={mapRegistrationTone(ticket.registrationStatus)}
+                      />
+                    </div>
                   </div>
-                  <div style={{ marginTop: '4px' }}>
-                    <StatusIndicator
-                      compact
-                      label={ticket.registrationStatus}
-                      tone={mapRegistrationTone(ticket.registrationStatus)}
-                    />
-                  </div>
-                </div>
 
-                <div style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.08em' }}>
-                  {ticket.seatZone}
+                  <div style={{ fontSize: '0.62rem', color: '#99969A', letterSpacing: '0.08em' }}>
+                    {ticket.seatZone}
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div
+                  style={{
+                    padding: '12px',
+                    background: 'rgba(48, 0, 9, 0.35)',
+                    border: '1px solid rgba(225, 29, 56, 0.35)',
+                    fontSize: '0.72rem',
+                    color: '#D8D2C5',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Digital gate pass &amp; QR code will unlock automatically once your team payment is verified.
+                </div>
+                <MetallicButton size="sm" onClick={() => onNavigate('payment')}>
+                  VIEW PAYMENT STATUS
+                </MetallicButton>
+              </div>
+            )}
           </MetallicCard>
         </div>
 

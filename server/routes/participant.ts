@@ -1,0 +1,1398 @@
+import crypto from 'node:crypto';
+import { type Request, type Response, Router } from 'express';
+import {
+  generateTicketQrDataUrl,
+  generateTicketQrPngBuffer,
+} from '../services/qrGenerator.js';
+import {
+  deleteAvatarObject,
+  downloadAvatarObject,
+  sbDelete,
+  sbInsert,
+  sbSelect,
+  sbSelectSingle,
+  sbUpdate,
+} from '../data/supabaseClient.js';
+import {
+  bootstrapSupabaseStore,
+  buildParticipantDashboardPayload,
+  buildTeamGmailInviteUrls,
+  buildTeamPaymentStatusPayload,
+  buildTeamTicketsPayload,
+  type DbAnnouncementRow,
+  type DbContactMessageRow,
+  type DbMealSlotRow,
+  type DbParticipantRequestRow,
+  type DbScheduleRow,
+  type DbTeamMemberRow,
+  type DbTeamRow,
+  type DbUserRow,
+  findTeamByCode,
+  findTeamByCodeOrId,
+  findUserByIdentifier,
+  fullNameOf,
+  generateUniqueTeamCode,
+  getCachedAnnouncementRows,
+  MAX_TEAM_MEMBERS,
+  participantCodeOf,
+  resolveTeamMemberCap,
+  splitFullName,
+  teamCodeOf,
+} from '../data/supabaseStore.js';
+import { asyncHandler } from '../lib/errors.js';
+import { sseHub } from '../lib/sse.js';
+import { sanitizeHttpUrl } from '../lib/validation.js';
+import {
+  participantLoginLimiter,
+  paymentSubmitLimiter,
+  registerLimiter,
+  supportLimiter,
+  uploadLimiter,
+} from '../middleware/security.js';
+import {
+  clearRoleSession,
+  createRoleSession,
+  getSessionFromCookie,
+  isAdminRequest,
+  logAuthAttempt,
+  requireParticipantAuth,
+} from '../middleware/session.js';
+import {
+  hashPasswordArgon2id,
+  verifyPasswordArgon2id,
+} from '../security/auth.js';
+import { avatarRawParser, saveAvatarForUser } from '../services/avatarService.js';
+
+export const participantRouter = Router();
+
+const paramStr = (val: string | string[] | undefined): string =>
+  (Array.isArray(val) ? val[0] : val) ?? '';
+
+participantRouter.post(
+  '/auth/register',
+  asyncHandler(async (req, res) => {
+    const rateCheck = registerLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many registration requests. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+    registerLimiter.recordFailure(req);
+
+    await bootstrapSupabaseStore();
+    const {
+      name,
+      email,
+      password,
+      phone,
+      college,
+      branch,
+      year,
+      role,
+      teamMode,
+      teamName,
+      domain,
+      projectName,
+      teamCode,
+    } = req.body ?? {};
+
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '');
+    const cleanPhone = String(phone || '').trim();
+    const cleanCollege = String(college || '').trim();
+    const cleanBranch = String(branch || 'Computer Science & Engineering').trim();
+    const cleanYear = String(year || '3rd Year (B.Tech)').trim();
+
+    if (!cleanName || cleanName.length < 2) {
+      res.status(400).json({ error: 'Full name is required (min 2 characters).' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (cleanPass.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+
+    const existing = await sbSelectSingle<DbUserRow>(
+      'users',
+      `email=eq.${encodeURIComponent(cleanEmail)}&select=user_id`
+    );
+    if (existing) {
+      res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      return;
+    }
+
+    let joinTeam: DbTeamRow | null = null;
+    let matchingInvite: DbTeamMemberRow | null = null;
+    const explicitCreateTeam = teamMode === 'create' && Boolean(String(teamName || '').trim());
+    const explicitJoinTeam = teamMode === 'join' && Boolean(String(teamCode || '').trim());
+
+    if (explicitJoinTeam) {
+      const code = String(teamCode).trim().toUpperCase();
+      joinTeam = await findTeamByCodeOrId(code);
+      if (!joinTeam) {
+        res.status(404).json({ error: `No registered team found with code "${code}".` });
+        return;
+      }
+      const currentMembers = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${joinTeam.team_id}&select=team_member_id,invited_email,user_id,invite_status`
+      );
+      matchingInvite =
+        currentMembers.find(
+          (m) => m.user_id === null && m.invited_email?.toLowerCase() === cleanEmail
+        ) ?? null;
+
+      if (!matchingInvite && joinTeam.payment_status === 'Verified') {
+        res.status(403).json({
+          error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
+        });
+        return;
+      }
+
+      const teamCap = resolveTeamMemberCap(joinTeam);
+      if (!matchingInvite && currentMembers.length >= teamCap) {
+        res.status(400).json({
+          error: `Team ${joinTeam.team_name} has already reached max capacity (${teamCap} members).`,
+        });
+        return;
+      }
+    } else if (explicitCreateTeam) {
+      const cleanTeamName = String(teamName).trim().toUpperCase();
+      const dupTeam = await sbSelectSingle<DbTeamRow>(
+        'teams',
+        `team_name=eq.${encodeURIComponent(cleanTeamName)}&select=team_id`
+      );
+      if (dupTeam) {
+        res.status(409).json({
+          error: `Team "${cleanTeamName}" already exists. Choose a different name or join it.`,
+        });
+        return;
+      }
+    }
+
+    const pCode = `HU27-P-${crypto.randomInt(1000, 9999)}`;
+    const { firstName, lastName } = splitFullName(cleanName);
+    const passwordHash = await hashPasswordArgon2id(cleanPass);
+
+    const [createdUser] = await sbInsert<DbUserRow>('users', {
+      role: 'participant',
+      first_name: firstName,
+      last_name: lastName,
+      email: cleanEmail,
+      contact_number: cleanPhone || '+91 98000 00000',
+      college_name: cleanCollege || 'Tech Institute',
+      participant_code: pCode,
+      password_hash: passwordHash,
+      display_role: String(
+        role || (explicitCreateTeam ? 'TEAM LEAD // BUILDER' : 'PARTICIPANT // BUILDER')
+      )
+        .trim()
+        .toUpperCase(),
+      branch: cleanBranch,
+      academic_year: cleanYear,
+      t_shirt_size: 'L',
+      dietary_preference: 'Veg',
+      skills: ['Full-Stack', 'Innovation'],
+      bio: 'Registered HackUtsav 27 participant.',
+      check_in_status: 'Not Checked In',
+      active: true,
+    });
+
+    if (joinTeam) {
+      const teamCap = resolveTeamMemberCap(joinTeam);
+      if (matchingInvite) {
+        await sbUpdate('team_members', `team_member_id=eq.${matchingInvite.team_member_id}`, {
+          user_id: createdUser.user_id,
+          invite_status: 'accepted',
+          joined_at: new Date().toISOString(),
+          member_code: pCode,
+          member_name: cleanName,
+          member_role: String(role || matchingInvite.member_role || 'Core Developer').trim(),
+          phone: cleanPhone || '+91 98000 00000',
+          college: cleanCollege || 'Tech Institute',
+          branch: cleanBranch,
+        });
+      } else {
+        const [insertedMember] = await sbInsert<DbTeamMemberRow>('team_members', {
+          team_id: joinTeam.team_id,
+          user_id: createdUser.user_id,
+          invited_email: cleanEmail,
+          invite_status: 'accepted',
+          joined_at: new Date().toISOString(),
+          member_code: pCode,
+          member_name: cleanName,
+          member_role: String(role || 'Core Developer').trim(),
+          phone: cleanPhone || '+91 98000 00000',
+          college: cleanCollege || 'Tech Institute',
+          branch: cleanBranch,
+          is_leader: false,
+        });
+        const membersAfter = await sbSelect<DbTeamMemberRow>(
+          'team_members',
+          `team_id=eq.${joinTeam.team_id}&select=team_member_id`
+        );
+        if (membersAfter.length > teamCap) {
+          if (insertedMember) {
+            await sbDelete('team_members', `team_member_id=eq.${insertedMember.team_member_id}`).catch(
+              () => {}
+            );
+          }
+          await sbDelete('users', `user_id=eq.${createdUser.user_id}`).catch(() => {});
+          res.status(409).json({
+            error: `Team ${joinTeam.team_name} has already reached max capacity (${teamCap} members).`,
+          });
+          return;
+        }
+      }
+      const membersNow = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${joinTeam.team_id}&select=team_member_id`
+      );
+      await sbUpdate('teams', `team_id=eq.${joinTeam.team_id}`, { team_size: membersNow.length });
+    } else if (explicitCreateTeam) {
+      const cleanTeamName = String(teamName).trim().toUpperCase();
+      const cleanDomain = String(domain || 'AI & AUTOMATION').trim().toUpperCase();
+      const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase();
+      const newCode = await generateUniqueTeamCode(cleanTeamName);
+      const assignedBay = `BAY-${crypto.randomInt(25, 55)} // SECTOR C`;
+
+      const [createdTeam] = await sbInsert<DbTeamRow>('teams', {
+        team_name: cleanTeamName,
+        domain_theme: cleanDomain,
+        project_name: cleanProject,
+        team_leader_id: createdUser.user_id,
+        team_size: 1,
+        team_code: newCode,
+        project_summary: 'Registered hackathon build project.',
+        repo_url: '',
+        registration_status: 'Pending',
+        payment_status: 'Pending',
+        table_number: assignedBay,
+        mentor_assigned: 'Pending Assignment',
+        max_members: MAX_TEAM_MEMBERS,
+      });
+
+      await sbInsert('team_members', {
+        team_id: createdTeam.team_id,
+        user_id: createdUser.user_id,
+        invited_email: cleanEmail,
+        invite_status: 'accepted',
+        joined_at: new Date().toISOString(),
+        member_code: pCode,
+        member_name: cleanName,
+        member_role: String(role || 'Team Lead').trim(),
+        phone: cleanPhone || '+91 98000 00000',
+        college: cleanCollege || 'Tech Institute',
+        branch: cleanBranch,
+        is_leader: true,
+      });
+    }
+
+    // Active gate passes are issued only after team payment is Verified.
+    await createRoleSession(res, 'participant', pCode, createdUser.user_id);
+    await createRoleSession(res, 'gateway', pCode, createdUser.user_id);
+    await logAuthAttempt(createdUser.user_id, cleanEmail, 'success', req);
+    sseHub.broadcastGlobalSync('teams');
+
+    const dashboard = await buildParticipantDashboardPayload(createdUser.user_id);
+    res.status(201).json({ authenticated: true, dashboard });
+  })
+);
+
+participantRouter.post(
+  '/auth/login',
+  asyncHandler(async (req, res) => {
+    const rateCheck = participantLoginLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many login attempts. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+
+    await bootstrapSupabaseStore();
+    const { email, password } = req.body ?? {};
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email address and password are required.' });
+      return;
+    }
+
+    const normalized = String(email).trim().toLowerCase();
+    const matched = await findUserByIdentifier(normalized);
+
+    if (matched && matched.role !== 'participant') {
+      const validOther =
+        matched.password_hash && (await verifyPasswordArgon2id(String(password), matched.password_hash));
+      if (validOther) {
+        const portalPath = matched.role === 'admin' ? '/admin/login' : '/volunteer/login';
+        const roleLabel = matched.role === 'admin' ? 'Administrator' : 'HACKCREW Volunteer';
+        res.status(403).json({
+          error: `This is a ${roleLabel} account. Please sign in at ${portalPath}.`,
+        });
+        return;
+      }
+    }
+
+    const validParticipant =
+      matched &&
+      matched.role === 'participant' &&
+      matched.password_hash &&
+      (await verifyPasswordArgon2id(String(password), matched.password_hash));
+
+    if (!validParticipant) {
+      participantLoginLimiter.recordFailure(req);
+      await logAuthAttempt(matched?.user_id ?? null, normalized, 'login_failed', req);
+      res.status(401).json({ error: 'Invalid participant email or password.' });
+      return;
+    }
+
+    participantLoginLimiter.reset(req);
+    await sbUpdate('users', `user_id=eq.${matched.user_id}`, {
+      last_login_at: new Date().toISOString(),
+    });
+    const code = participantCodeOf(matched);
+    await createRoleSession(res, 'participant', code, matched.user_id);
+    await createRoleSession(res, 'gateway', code, matched.user_id);
+    await logAuthAttempt(matched.user_id, normalized, 'success', req);
+
+    const dashboard = await buildParticipantDashboardPayload(matched.user_id);
+    res.json({ authenticated: true, dashboard });
+  })
+);
+
+participantRouter.post(
+  '/auth/logout',
+  asyncHandler(async (req, res) => {
+    await Promise.all([
+      clearRoleSession(req, res, 'participant'),
+      clearRoleSession(req, res, 'gateway'),
+    ]);
+    res.json({ authenticated: false });
+  })
+);
+
+participantRouter.get(
+  '/dashboard',
+  asyncHandler(async (req, res) => {
+    await bootstrapSupabaseStore();
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const payload = await buildParticipantDashboardPayload(user.user_id);
+    if (!payload) {
+      res.status(404).json({ error: 'Participant account not found.' });
+      return;
+    }
+    res.json(payload);
+  })
+);
+
+participantRouter.patch(
+  '/participant',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const updates = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+
+    if (typeof updates.name === 'string' && updates.name.trim()) {
+      const cleanName = updates.name.trim().slice(0, 120);
+      const { firstName, lastName } = splitFullName(cleanName);
+      patch.first_name = firstName;
+      patch.last_name = lastName;
+    }
+    if (typeof updates.role === 'string' && updates.role.trim()) {
+      patch.display_role = updates.role.trim().slice(0, 120);
+    }
+    if (typeof updates.phone === 'string') patch.contact_number = updates.phone.trim().slice(0, 30);
+    if (typeof updates.college === 'string') patch.college_name = updates.college.trim().slice(0, 200);
+    if (typeof updates.branch === 'string') patch.branch = updates.branch.trim().slice(0, 120);
+    if (typeof updates.year === 'string') patch.academic_year = updates.year.trim().slice(0, 60);
+    if (typeof updates.bio === 'string') patch.bio = updates.bio.trim().slice(0, 500);
+
+    for (const [prop, col, label] of [
+      ['github', 'github_url', 'GitHub'],
+      ['linkedin', 'linkedin_url', 'LinkedIn'],
+      ['portfolio', 'portfolio_url', 'Portfolio'],
+    ] as const) {
+      if (updates[prop] !== undefined) {
+        const url = sanitizeHttpUrl(updates[prop]);
+        if (url === null) {
+          res.status(400).json({ error: `${label} URL must be a valid http(s) URL.` });
+          return;
+        }
+        patch[col] = url;
+      }
+    }
+
+    if (updates.tShirtSize !== undefined) {
+      if (!['S', 'M', 'L', 'XL', 'XXL'].includes(updates.tShirtSize)) {
+        res.status(400).json({ error: 'Invalid T-shirt size.' });
+        return;
+      }
+      patch.t_shirt_size = updates.tShirtSize;
+    }
+    if (updates.dietaryPreference !== undefined) {
+      if (!['Veg', 'Non-Veg', 'Vegan', 'Jain'].includes(updates.dietaryPreference)) {
+        res.status(400).json({ error: 'Invalid dietary preference.' });
+        return;
+      }
+      patch.dietary_preference = updates.dietaryPreference;
+    }
+    if (updates.skills !== undefined) {
+      if (!Array.isArray(updates.skills)) {
+        res.status(400).json({ error: 'Skills must be an array of strings.' });
+        return;
+      }
+      patch.skills = updates.skills
+        .filter((s: unknown): s is string => typeof s === 'string')
+        .map((s: string) => s.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('users', `user_id=eq.${user.user_id}`, patch);
+      const memberPatch: Record<string, unknown> = {};
+      if (typeof updates.name === 'string' && updates.name.trim()) {
+        memberPatch.member_name = updates.name.trim().slice(0, 120);
+      }
+      if (typeof updates.role === 'string' && updates.role.trim()) {
+        memberPatch.member_role = updates.role.trim().slice(0, 120);
+      }
+      if (typeof updates.phone === 'string') memberPatch.phone = updates.phone.trim().slice(0, 30);
+      if (typeof updates.college === 'string') {
+        memberPatch.college = updates.college.trim().slice(0, 200);
+      }
+      if (typeof updates.branch === 'string') memberPatch.branch = updates.branch.trim().slice(0, 120);
+      if (Object.keys(memberPatch).length > 0) {
+        await sbUpdate('team_members', `user_id=eq.${user.user_id}`, memberPatch);
+      }
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ participant: pub.participant, team: pub.team });
+  })
+);
+
+participantRouter.post(
+  ['/profile/avatar', '/participants/:participantId/avatar'],
+  avatarRawParser,
+  asyncHandler(async (req, res) => {
+    const rateCheck = uploadLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many upload attempts. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+    uploadLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const targetParam = paramStr(req.params.participantId);
+    if (targetParam && targetParam !== participantCodeOf(user)) {
+      res.status(403).json({ error: 'Forbidden: cannot modify another participant avatar.' });
+      return;
+    }
+
+    const result = await saveAvatarForUser(user, req.body);
+    if (result.error) {
+      res.status(result.error.status).json({ error: result.error.message });
+      return;
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ participant: pub.participant, team: pub.team });
+  })
+);
+
+participantRouter.delete(
+  ['/profile/avatar', '/participants/:participantId/avatar'],
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const targetParam = paramStr(req.params.participantId);
+    if (targetParam && targetParam !== participantCodeOf(user)) {
+      res.status(403).json({ error: 'Forbidden: cannot delete another participant avatar.' });
+      return;
+    }
+
+    if (user.avatar_storage_path) {
+      await deleteAvatarObject(user.avatar_storage_path).catch(() => {});
+    }
+    await sbUpdate('users', `user_id=eq.${user.user_id}`, {
+      avatar_storage_path: null,
+      avatar_mime_type: null,
+      avatar_updated_at: null,
+      has_custom_avatar: false,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ participant: pub.participant, team: pub.team });
+  })
+);
+
+participantRouter.get(
+  '/avatars/:participantId',
+  asyncHandler(async (req, res) => {
+    const requestedCode = paramStr(req.params.participantId);
+    const [adminAuth, vSess, pSess] = await Promise.all([
+      isAdminRequest(req),
+      getSessionFromCookie(req, 'volunteer'),
+      getSessionFromCookie(req, 'participant'),
+    ]);
+
+    if (!adminAuth && !vSess && !pSess) {
+      res.status(401).json({ error: 'Authentication required to view participant photographs.' });
+      return;
+    }
+
+    const targetUser = await sbSelectSingle<DbUserRow>(
+      'users',
+      `participant_code=eq.${encodeURIComponent(requestedCode)}&select=*`
+    );
+    if (!targetUser || !targetUser.avatar_storage_path) {
+      res.status(404).json({ error: 'No custom photograph uploaded for this participant.' });
+      return;
+    }
+
+    const isVolunteerSelf = Boolean(vSess?.userId && targetUser.user_id === vSess.userId);
+    let isParticipantSelfOrTeammate = false;
+    if (pSess?.userId) {
+      if (targetUser.user_id === pSess.userId) {
+        isParticipantSelfOrTeammate = true;
+      } else {
+        const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+          'team_members',
+          `user_id=eq.${pSess.userId}&select=team_id`
+        );
+        if (myMembership) {
+          const targetMembership = await sbSelectSingle<DbTeamMemberRow>(
+            'team_members',
+            `team_id=eq.${myMembership.team_id}&user_id=eq.${targetUser.user_id}&select=team_member_id`
+          );
+          isParticipantSelfOrTeammate = Boolean(targetMembership);
+        }
+      }
+    }
+
+    if (!adminAuth && !isVolunteerSelf && !isParticipantSelfOrTeammate) {
+      res.status(403).json({ error: 'Forbidden: participant is outside your registered team.' });
+      return;
+    }
+
+    const fileObj = await downloadAvatarObject(targetUser.avatar_storage_path);
+    if (!fileObj) {
+      res.status(404).json({ error: 'Stored photograph not found.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', targetUser.avatar_mime_type || fileObj.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    res.send(fileObj.buffer);
+  })
+);
+
+participantRouter.patch(
+  '/team',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const memberRec = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!memberRec) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!memberRec.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can update team specifications.' });
+      return;
+    }
+
+    const { name, domain, projectName, projectSummary, repoUrl } = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof name === 'string' && name.trim()) {
+      patch.team_name = name.trim().toUpperCase().slice(0, 150);
+    }
+    if (typeof domain === 'string' && domain.trim()) {
+      patch.domain_theme = domain.trim().toUpperCase().slice(0, 150);
+    }
+    if (typeof projectName === 'string' && projectName.trim()) {
+      patch.project_name = projectName.trim().toUpperCase().slice(0, 200);
+    }
+    if (typeof projectSummary === 'string') {
+      patch.project_summary = projectSummary.trim().slice(0, 1000);
+    }
+    if (repoUrl !== undefined) {
+      const cleanRepo = sanitizeHttpUrl(repoUrl);
+      if (cleanRepo === null) {
+        res.status(400).json({ error: 'Repository URL must be a valid http(s) URL.' });
+        return;
+      }
+      patch.repo_url = cleanRepo;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('teams', `team_id=eq.${memberRec.team_id}`, patch);
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ team: pub.team });
+  })
+);
+
+participantRouter.post(
+  '/team/create',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const [existingMem, existingLed] = await Promise.all([
+      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id`),
+      sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${user.user_id}&select=team_id`),
+    ]);
+    if (existingMem || existingLed) {
+      res.status(409).json({ error: 'You are already part of a registered team.' });
+      return;
+    }
+
+    const { name, domain, projectName, projectSummary, repoUrl } = req.body ?? {};
+    const cleanTeamName = String(name || '').trim().toUpperCase().slice(0, 150);
+    if (cleanTeamName.length < 2) {
+      res.status(400).json({ error: 'Team name is required (min 2 characters).' });
+      return;
+    }
+
+    let cleanRepo = '';
+    if (repoUrl !== undefined && String(repoUrl).trim()) {
+      const checked = sanitizeHttpUrl(repoUrl);
+      if (checked === null) {
+        res.status(400).json({ error: 'Repository URL must be a valid http(s) URL.' });
+        return;
+      }
+      cleanRepo = checked;
+    }
+
+    const dupTeam = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_name=eq.${encodeURIComponent(cleanTeamName)}&select=team_id`
+    );
+    if (dupTeam) {
+      res.status(409).json({
+        error: `Team "${cleanTeamName}" already exists. Choose a different name or join via Team Code.`,
+      });
+      return;
+    }
+
+    const pCode = participantCodeOf(user);
+    const cleanName = fullNameOf(user);
+    const cleanDomain = String(domain || 'AI & AUTOMATION').trim().toUpperCase().slice(0, 150);
+    const cleanProject = String(projectName || 'NEXT ERA BUILD').trim().toUpperCase().slice(0, 200);
+    const cleanSummary = String(projectSummary || 'Registered hackathon build project.')
+      .trim()
+      .slice(0, 1000);
+    const generatedCode = await generateUniqueTeamCode(cleanTeamName);
+    const assignedBay = `BAY-${crypto.randomInt(25, 55)} // SECTOR C`;
+
+    const [createdTeam] = await sbInsert<DbTeamRow>('teams', {
+      team_name: cleanTeamName,
+      domain_theme: cleanDomain,
+      project_name: cleanProject,
+      team_leader_id: user.user_id,
+      team_size: 1,
+      team_code: generatedCode,
+      project_summary: cleanSummary,
+      repo_url: cleanRepo,
+      registration_status: 'Pending',
+      payment_status: 'Pending',
+      table_number: assignedBay,
+      mentor_assigned: 'Pending Assignment',
+      max_members: MAX_TEAM_MEMBERS,
+    });
+
+    await sbInsert('team_members', {
+      team_id: createdTeam.team_id,
+      user_id: user.user_id,
+      invited_email: user.email.toLowerCase(),
+      invite_status: 'accepted',
+      joined_at: new Date().toISOString(),
+      member_code: pCode,
+      member_name: cleanName,
+      member_role: 'Team Lead',
+      phone: user.contact_number || '+91 98000 00000',
+      college: user.college_name || 'Tech Institute',
+      branch: user.branch || 'Engineering & Technology',
+      is_leader: true,
+    });
+
+    await sbUpdate('users', `user_id=eq.${user.user_id}`, {
+      display_role: 'TEAM LEAD // BUILDER',
+    });
+
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.status(201).json({ team: pub.team });
+  })
+);
+
+participantRouter.post(
+  '/team/join',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const [existingMem, existingLed] = await Promise.all([
+      sbSelectSingle<DbTeamMemberRow>('team_members', `user_id=eq.${user.user_id}&select=team_id`),
+      sbSelectSingle<DbTeamRow>('teams', `team_leader_id=eq.${user.user_id}&select=team_id`),
+    ]);
+    if (existingMem || existingLed) {
+      res.status(409).json({ error: 'You are already part of a registered team.' });
+      return;
+    }
+
+    const { teamCode } = req.body ?? {};
+    const cleanCode = String(teamCode || '').trim().toUpperCase();
+    if (!cleanCode) {
+      res.status(400).json({ error: 'Team Code is required.' });
+      return;
+    }
+
+    const team = await findTeamByCode(cleanCode);
+    if (!team) {
+      res.status(404).json({ error: `No team found with code "${cleanCode}".` });
+      return;
+    }
+
+    const cleanEmail = user.email.toLowerCase();
+    const currentMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id,invited_email,user_id,invite_status,member_role`
+    );
+
+    const matchingInvite =
+      currentMembers.find(
+        (m) => m.user_id === null && m.invited_email?.toLowerCase() === cleanEmail
+      ) ?? null;
+
+    if (currentMembers.some((m) => m.user_id === user.user_id)) {
+      res.status(409).json({ error: 'You are already a member of this team.' });
+      return;
+    }
+
+    if (!matchingInvite && team.payment_status === 'Verified') {
+      res.status(403).json({
+        error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
+      });
+      return;
+    }
+
+    const teamCap = resolveTeamMemberCap(team);
+    if (!matchingInvite && currentMembers.length >= teamCap) {
+      res.status(400).json({
+        error: `Team ${team.team_name} has already reached max capacity (${teamCap} members).`,
+      });
+      return;
+    }
+
+    const pCode = participantCodeOf(user);
+    const cleanName = fullNameOf(user);
+    if (matchingInvite) {
+      await sbUpdate('team_members', `team_member_id=eq.${matchingInvite.team_member_id}`, {
+        user_id: user.user_id,
+        invite_status: 'accepted',
+        joined_at: new Date().toISOString(),
+        member_code: pCode,
+        member_name: cleanName,
+        member_role: matchingInvite.member_role || 'Core Developer',
+        phone: user.contact_number || '+91 98000 00000',
+        college: user.college_name || 'Tech Institute',
+        branch: user.branch || 'Engineering & Technology',
+      });
+    } else {
+      const [insertedMember] = await sbInsert<DbTeamMemberRow>('team_members', {
+        team_id: team.team_id,
+        user_id: user.user_id,
+        invited_email: cleanEmail,
+        invite_status: 'accepted',
+        joined_at: new Date().toISOString(),
+        member_code: pCode,
+        member_name: cleanName,
+        member_role: 'Core Developer',
+        phone: user.contact_number || '+91 98000 00000',
+        college: user.college_name || 'Tech Institute',
+        branch: user.branch || 'Engineering & Technology',
+        is_leader: false,
+      });
+
+      const membersAfter = await sbSelect<DbTeamMemberRow>(
+        'team_members',
+        `team_id=eq.${team.team_id}&select=team_member_id`
+      );
+      if (membersAfter.length > teamCap) {
+        if (insertedMember) {
+          await sbDelete('team_members', `team_member_id=eq.${insertedMember.team_member_id}`).catch(
+            () => {}
+          );
+        }
+        res.status(409).json({
+          error: `Team ${team.team_name} has already reached max capacity (${teamCap} members).`,
+        });
+        return;
+      }
+    }
+
+    const membersNow = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id`
+    );
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { team_size: membersNow.length });
+
+    sseHub.broadcastGlobalSync('teams');
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ team: pub.team });
+  })
+);
+
+participantRouter.post(
+  '/team/members',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!myMembership.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can invite or add team members.' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_id=eq.${myMembership.team_id}&select=*`
+    );
+    if (!team) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (team.payment_status === 'Verified') {
+      res.status(403).json({
+        error: 'Team roster is locked after payment verification. Contact Organizers for changes.',
+      });
+      return;
+    }
+
+    const maxAllowed = resolveTeamMemberCap(team);
+    const existingMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${myMembership.team_id}&select=team_member_id,invited_email`
+    );
+
+    const { name, role, email } = req.body ?? {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Valid name and email are required.' });
+      return;
+    }
+
+    if (existingMembers.some((m) => m.invited_email?.toLowerCase() === cleanEmail)) {
+      res.status(409).json({ error: 'This participant email is already on your team roster.' });
+      return;
+    }
+
+    if (existingMembers.length >= maxAllowed) {
+      res.status(400).json({
+        error: `Maximum team capacity (${maxAllowed} members) reached.`,
+      });
+      return;
+    }
+
+    const memberCode = `HU27-P-${crypto.randomInt(1000, 9999)}`;
+    const [insertedMember] = await sbInsert<DbTeamMemberRow>('team_members', {
+      team_id: team.team_id,
+      invited_email: cleanEmail,
+      invite_status: 'pending',
+      member_code: memberCode,
+      member_name: String(name).trim().slice(0, 120),
+      member_role: String(role || 'Core Developer').trim().slice(0, 120),
+      college: user.college_name || '',
+      branch: user.branch || 'Engineering & Technology',
+      is_leader: false,
+    });
+
+    const membersAfter = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id`
+    );
+    if (membersAfter.length > maxAllowed) {
+      if (insertedMember) {
+        await sbDelete('team_members', `team_member_id=eq.${insertedMember.team_member_id}`).catch(
+          () => {}
+        );
+      }
+      res.status(409).json({
+        error: `Maximum team capacity (${maxAllowed} members) reached.`,
+      });
+      return;
+    }
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { team_size: membersAfter.length });
+
+    const originHeader =
+      typeof req.headers.origin === 'string' ? sanitizeHttpUrl(req.headers.origin) : null;
+    const { gmailComposeUrl, mailtoUrl } = buildTeamGmailInviteUrls({
+      toEmail: cleanEmail,
+      teamName: team.team_name,
+      teamCode: teamCodeOf(team),
+      leaderName: fullNameOf(user),
+      memberName: String(name).trim(),
+      portalUrl: originHeader ?? undefined,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.status(201).json({
+      team: pub.team,
+      teamCode: teamCodeOf(team),
+      gmailComposeUrl,
+      mailtoUrl,
+    });
+  })
+);
+
+participantRouter.get(
+  '/tickets/team',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const payload = await buildTeamTicketsPayload(user.user_id);
+    if (!payload) {
+      res.status(404).json({ error: 'Team ticket data not found.' });
+      return;
+    }
+    res.json(payload);
+  })
+);
+
+async function resolveVerifiedTicketPass(req: Request, res: Response) {
+  const user = await requireParticipantAuth(req, res);
+  if (!user) return null;
+
+  const payload = await buildTeamTicketsPayload(user.user_id);
+  if (!payload) {
+    res.status(404).json({ error: 'Team ticket data not found.' });
+    return null;
+  }
+  if (payload.paymentStatus !== 'Verified') {
+    res.status(403).json({ error: 'Tickets are locked until team payment is verified.' });
+    return null;
+  }
+
+  const requestedParticipantId =
+    typeof req.query.participantId === 'string' ? req.query.participantId.trim() : '';
+  const targetEntry = requestedParticipantId
+    ? payload.passes.find((entry) => entry.pass.participantId === requestedParticipantId)
+    : payload.passes.find((entry) => entry.pass.participantId === payload.currentParticipantId) ??
+      payload.passes[0];
+
+  if (!targetEntry) {
+    res.status(403).json({ error: 'Requested participant pass does not belong to your team.' });
+    return null;
+  }
+
+  const rawWidth = Number(req.query.width);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 512;
+  return { pass: targetEntry.pass, width };
+}
+
+participantRouter.get(
+  '/tickets/qr',
+  asyncHandler(async (req, res) => {
+    const resolved = await resolveVerifiedTicketPass(req, res);
+    if (!resolved) return;
+
+    const qrImageDataUrl = await generateTicketQrDataUrl(resolved.pass.qrPayload, resolved.width);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      participantId: resolved.pass.participantId,
+      ticketCode: resolved.pass.ticketCode,
+      qrPayload: resolved.pass.qrPayload,
+      qrImageDataUrl,
+    });
+  })
+);
+
+participantRouter.get(
+  '/tickets/qr.png',
+  asyncHandler(async (req, res) => {
+    const resolved = await resolveVerifiedTicketPass(req, res);
+    if (!resolved) return;
+
+    const pngBuffer = await generateTicketQrPngBuffer(resolved.pass.qrPayload, resolved.width);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${resolved.pass.ticketCode.replace(/[^a-zA-Z0-9._-]/g, '')}.png"`
+    );
+    res.send(pngBuffer);
+  })
+);
+
+participantRouter.get(
+  '/payment/status',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const status = await buildTeamPaymentStatusPayload(user.user_id);
+    if (!status) {
+      res.status(404).json({ error: 'Team payment record not found.' });
+      return;
+    }
+    res.json(status);
+  })
+);
+
+participantRouter.post(
+  '/payment/submit',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!myMembership.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can submit team payment references.' });
+      return;
+    }
+
+    const rateCheck = paymentSubmitLimiter.consume(req, `team:${myMembership.team_id}`);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many payment submissions for this team. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+
+    const { transactionRef, method, note } = req.body ?? {};
+    if (!transactionRef || String(transactionRef).trim().length < 6) {
+      res.status(400).json({ error: 'Please enter a valid transaction reference ID (min 6 chars).' });
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_id=eq.${myMembership.team_id}&select=*`
+    );
+    if (!team) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+
+    const ref = String(transactionRef).trim().toUpperCase().slice(0, 100);
+    const payCode = `PAY-${crypto.randomInt(200, 9999)}`;
+
+    await sbInsert('payments', {
+      payment_code: payCode,
+      team_id: team.team_id,
+      participant_id: user.user_id,
+      payer_name: fullNameOf(user).toUpperCase(),
+      member_count: team.team_size || 1,
+      amount: 800,
+      currency: 'INR',
+      upi_or_transaction_id: ref,
+      utr_number: ref,
+      payment_date: new Date().toISOString(),
+      verification_status: 'pending',
+      method: String(method || 'UPI Instant Transfer').slice(0, 80),
+      note: String(note || 'Submitted for verification by team leader.').slice(0, 500),
+      verified_by_label: 'Pending Verification',
+    });
+
+    await sbUpdate('teams', `team_id=eq.${team.team_id}`, { payment_status: 'Pending' });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    sseHub.broadcastGlobalSync('payments');
+    res.json({ payment: pub.payment });
+  })
+);
+
+participantRouter.patch(
+  '/schedule/:id/bookmark',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const sch = await sbSelectSingle<DbScheduleRow>(
+      'event_schedule',
+      `schedule_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=id`
+    );
+    if (!sch) {
+      res.status(404).json({ error: 'Schedule item not found' });
+      return;
+    }
+
+    const existing = await sbSelectSingle<{ user_id: number }>(
+      'user_schedule_bookmarks',
+      `user_id=eq.${user.user_id}&schedule_id=eq.${sch.id}&select=user_id`
+    );
+    if (existing) {
+      await sbDeleteCompatBookmark(user.user_id, sch.id);
+    } else {
+      await sbInsert('user_schedule_bookmarks', { user_id: user.user_id, schedule_id: sch.id });
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ schedule: pub.schedule });
+  })
+);
+
+async function sbDeleteCompatBookmark(userId: number, scheduleId: number): Promise<void> {
+  const { sbDelete } = await import('../data/supabaseClient.js');
+  await sbDelete(
+    'user_schedule_bookmarks',
+    `user_id=eq.${userId}&schedule_id=eq.${scheduleId}`
+  );
+}
+
+participantRouter.patch(
+  '/food/:id/confirm',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const idParam = paramStr(req.params.id);
+    const numMatch = idParam.match(/^(?:FOOD-)?(\d+)$/i);
+    let slot = await sbSelectSingle<DbMealSlotRow>(
+      'meal_slots',
+      `slot_code=eq.${encodeURIComponent(idParam)}&select=meal_slot_id`
+    );
+    if (!slot && numMatch) {
+      slot = await sbSelectSingle<DbMealSlotRow>(
+        'meal_slots',
+        `meal_slot_id=eq.${numMatch[1]}&select=meal_slot_id`
+      );
+    }
+    if (!slot) {
+      res.status(404).json({ error: 'Food slot not found' });
+      return;
+    }
+
+    const existing = await sbSelectSingle<{ confirmed: boolean }>(
+      'user_meal_preferences',
+      `user_id=eq.${user.user_id}&meal_slot_id=eq.${slot.meal_slot_id}&select=*`
+    );
+    const nextConfirmed = existing ? !existing.confirmed : false;
+    await sbInsert(
+      'user_meal_preferences',
+      {
+        user_id: user.user_id,
+        meal_slot_id: slot.meal_slot_id,
+        confirmed: nextConfirmed,
+      },
+      { upsert: true, onConflict: 'user_id,meal_slot_id' }
+    );
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ foodSchedule: pub.foodSchedule });
+  })
+);
+
+participantRouter.patch(
+  '/announcements/:id/read',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const ann = await sbSelectSingle<DbAnnouncementRow>(
+      'announcements',
+      `ann_code=eq.${encodeURIComponent(paramStr(req.params.id))}&select=id`
+    );
+    if (!ann) {
+      res.status(404).json({ error: 'Announcement not found' });
+      return;
+    }
+
+    await sbInsert(
+      'user_announcement_reads',
+      { user_id: user.user_id, announcement_id: ann.id },
+      { upsert: true, onConflict: 'user_id,announcement_id' }
+    );
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ announcements: pub.announcements });
+  })
+);
+
+participantRouter.post(
+  '/announcements/read-all',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const allAnn = await getCachedAnnouncementRows();
+    if (allAnn.length > 0) {
+      await sbInsert(
+        'user_announcement_reads',
+        allAnn.map((a) => ({ user_id: user.user_id, announcement_id: a.id })),
+        { upsert: true, onConflict: 'user_id,announcement_id' }
+      );
+    }
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    res.json({ announcements: pub.announcements });
+  })
+);
+
+participantRouter.post(
+  '/contact',
+  asyncHandler(async (req, res) => {
+    const rateCheck = supportLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+    supportLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const { subject, category, message } = req.body ?? {};
+    if (!subject || !message) {
+      res.status(400).json({ error: 'Subject and message are required.' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=team_id`
+    );
+    const team = myMembership
+      ? await sbSelectSingle<DbTeamRow>('teams', `team_id=eq.${myMembership.team_id}&select=team_name`)
+      : null;
+
+    const ticketCode = `SUP-${crypto.randomInt(400, 9999)}`;
+    const nowLabel = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+    const [created] = await sbInsert<DbContactMessageRow>('contact_messages', {
+      ticket_code: ticketCode,
+      user_id: user.user_id,
+      participant_code: participantCodeOf(user),
+      sender_name: fullNameOf(user).toUpperCase(),
+      team_name: team?.team_name ?? 'TEAM',
+      subject: String(subject).trim().slice(0, 200),
+      category: String(category || 'General').slice(0, 60),
+      message: String(message).trim().slice(0, 2000),
+      status: 'Open',
+      is_read: false,
+      created_at_label: nowLabel,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    sseHub.broadcastGlobalSync('contacts');
+    res.status(201).json({
+      contactTickets: pub.contactTickets,
+      created: {
+        id: created.ticket_code,
+        subject: created.subject,
+        category: created.category,
+        message: created.message,
+        status: created.status,
+        createdAt: created.created_at_label || created.created_at,
+        senderName: created.sender_name ?? undefined,
+        participantId: created.participant_code ?? undefined,
+        teamName: created.team_name ?? undefined,
+        read: created.is_read,
+      },
+    });
+  })
+);
+
+participantRouter.post(
+  '/requests',
+  asyncHandler(async (req, res) => {
+    const rateCheck = supportLimiter.check(req);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
+        error: `Too many submissions. Retry in ${rateCheck.retryAfterSec}s.`,
+      });
+      return;
+    }
+    supportLimiter.recordFailure(req);
+
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    const { category, message } = req.body ?? {};
+    if (!message || String(message).trim().length < 5) {
+      res.status(400).json({ error: 'Please describe your request (minimum 5 characters).' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=team_id`
+    );
+    const team = myMembership
+      ? await sbSelectSingle<DbTeamRow>(
+          'teams',
+          `team_id=eq.${myMembership.team_id}&select=team_id,team_name`
+        )
+      : null;
+
+    const reqCode = `REQ-${crypto.randomInt(300, 9999)}`;
+    const nowLabel = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+    const [created] = await sbInsert<DbParticipantRequestRow>('participant_requests', {
+      request_code: reqCode,
+      user_id: user.user_id,
+      participant_code: participantCodeOf(user),
+      participant_name: fullNameOf(user).toUpperCase(),
+      team_id: team?.team_id ?? null,
+      team_name: team?.team_name ?? 'TEAM',
+      category: String(category || 'General Request').slice(0, 80),
+      message: String(message).trim().slice(0, 2000),
+      status: 'New',
+      submitted_at_label: nowLabel,
+    });
+
+    const pub = (await buildParticipantDashboardPayload(user.user_id))!;
+    sseHub.broadcastGlobalSync('requests');
+    res.status(201).json({
+      participantRequests: pub.participantRequests,
+      created: {
+        id: created.request_code,
+        participantId: created.participant_code,
+        participantName: created.participant_name,
+        teamId: created.team_id ? `TEAM-${created.team_id}` : 'TEAM',
+        teamName: created.team_name,
+        category: created.category,
+        message: created.message,
+        submittedAt: created.submitted_at_label || created.created_at,
+        status: created.status,
+      },
+    });
+  })
+);

@@ -6,6 +6,32 @@ All tracked changes made to the project from this point forward.
 
 ## [Unreleased]
 
+### 2026-12-12
+- **Post-Registration Team Create/Join & Gmail Team Invites**:
+  - Updated `ParticipantAuthView.tsx` and `POST /api/auth/register` (`server/routes/participant.ts`) to remove team setup fields during registration so newly registered participants start unassigned (`team.id === 'UNASSIGNED'`).
+  - Added `findTeamByCode`, `generateUniqueTeamCode`, and `buildTeamGmailInviteUrls` in `server/data/supabaseStore.ts`.
+  - Added `POST /api/team/create` (generates unique backend `HU27-*` Team Code, caps `max_members` at `4`) and `POST /api/team/join` (joins by Team Code, claims pending email invites, enforces 4-member limit & post-insert concurrency guard) in `server/routes/participant.ts`, and updated `POST /api/team/members` to return `gmailComposeUrl` & `mailtoUrl` pre-filled with the Team Code and portal join instructions.
+  - Updated `src/services/api.ts`, `src/App.tsx`, and `src/views/TeamView.tsx` to display **Create Team** / **Join Team** options on the My Team page for unassigned participants, copyable Team Code header, and **Invite via Gmail** / **Share Code via Gmail** actions for team leads.
+- **Plain-Text Participant Name & Register Number QR Payload**:
+  - Updated `server/security/auth.ts` (`formatTicketQrText`, `verifyTicketQrPayload`) and `server/data/supabaseStore.ts` (`ensureTicketQrPayload`, `issueTicketForParticipant`) so ticket QRs encode plain-text `Name: <Full Name>\nRegister No: <Participant Code>` while keeping volunteer scanner parsing (`POST /api/checkin/inspect`, `/entry`, `/meal`) working seamlessly with the plain-text QR format.
+- **Payment-Gated Ticket Issuance & 4-Member Team Limit**:
+  - Added `isTeamPaymentVerified`, `resolveTeamPaymentStatus`, `issueTicketForParticipant`, `MAX_TEAM_MEMBERS` (`4`), and `resolveTeamMemberCap` in `server/data/supabaseStore.ts`:
+    - `GET /api/dashboard` (`buildParticipantDashboardPayload`) now returns `ticket: null` whenever payment is not verified, issuing/returning ticket data only after payment verification (`teams.payment_status === 'Verified'` and latest `payments.verification_status === 'verified'`).
+    - `GET /api/tickets/team` (`buildTeamTicketsPayload`) enforces the same verified-payment check before issuing/returning `passes`.
+  - Updated `server/routes/participant.ts`:
+    - Removed premature unpaid `tickets` row creation from `POST /api/auth/register`.
+    - Enforced the 4-member team limit (`resolveTeamMemberCap`) across both `POST /api/auth/register` (`teamMode === 'join'`) and `POST /api/team/members`, including duplicate-invite checks, pending-invite claiming, roster-lock enforcement after payment verification, and post-insert rollback guards against concurrent overflows.
+  - Updated `server/routes/volunteer.ts` (`POST /api/checkin/entry`, `POST /api/checkin/meal`, `POST /api/checkin/inspect`) to reject entry check-ins and meal redemptions (`403`) until the participant's team payment is verified.
+  - Updated `src/types/dashboard.ts`, `src/views/DashboardOverview.tsx`, and `src/views/TicketView.tsx` to render a locked payment-required card when `ticket` is `null`.
+- **Tamper-Proof Compact Ticket QR Generator (`HU27.v2`)**:
+  - Updated `server/security/auth.ts` (`signTicketQrPayload`, `verifyTicketQrPayload`) to emit and constant-time verify compact HMAC-SHA256 tokens (`HU27.v2.<participantId>.<ticketCode>.<hmac24>`) instead of verbose unsigned JSON, rejecting unsigned/tampered payloads while preserving signed `v1` verification compatibility.
+  - Added `ensureSignedQrPayload` in `server/data/supabaseStore.ts` to automatically upgrade legacy unsigned `tickets.qr_payload` rows to `HU27.v2` in Supabase and emit compact signed tokens across `buildParticipantDashboardPayload` and `buildTeamTicketsPayload`.
+  - Added `server/services/qrGenerator.ts` (`generateTicketQrPngBuffer`, `generateTicketQrDataUrl` with `#050506`/`#D8D2C5`, `errorCorrectionLevel: 'M'`, `margin: 3`) and increased `src/components/QRCodeMatrix.tsx` quiet-zone `margin` from `2` to `3` for faster scanner lock.
+  - Added verified-team-scoped `GET /api/tickets/qr` (JSON + `qrImageDataUrl`) and `GET /api/tickets/qr.png` (binary `image/png`) in `server/routes/participant.ts`.
+- **Enriched Volunteer QR Scan Inspection (`/api/checkin/inspect`)**:
+  - Updated `resolveParticipantFromScan` in `server/routes/volunteer.ts` to cross-verify the scanned `ticketCode` against the participant's active `tickets.unique_code`.
+  - Enriched `POST /api/checkin/inspect` to return `readyForMeal`, `participant` (`id`, `name`, `avatarUrl`, `checkInStatus`, `dietaryPreference`, `tShirtSize`, `college`), `team` (`name`, `teamCode`, `tableNumber`, `registrationStatus`, `paymentStatus`), `ticket`, and merged `meals` slots (`optedIn`, `redeemed`, `redeemedAt`).
+
 ### 2026-12-11
 - **Tracking Initialized**: Created `CHANGELOG.md` to record all ongoing architecture, database, security, and UI changes.
 - **Supabase Connection Discovery**:
@@ -55,3 +81,12 @@ All tracked changes made to the project from this point forward.
   - Broadened non-production Same-Origin CSRF `devProxyOrigin` check in `server/index.ts` to cover loopback dev/preview ports (`3001`, `417x`, `517x`) so fallback Vite ports like `:5174` are not rejected with `403`.
 - **Added "About" Page Link & Placeholder View**:
   - Added an `ABOUT HACKUTSAV →` link in `src/views/DashboardOverview.tsx` (and an `About` navigation item in `src/components/DashboardSidebar.tsx`), backed by `'about'` in `NavSection` (`src/types/dashboard.ts`), `src/views/AboutView.tsx`, and `src/App.tsx` so the finalized About page can be dropped straight in.
+- **Scalable, Modular High-Traffic Backend Refactor (`server/`)**:
+  - Refactored the 3,288-line `server/index.ts` monolith into clean domain modules: `server/config/env.ts`, `server/lib/{cache,errors,rateLimit,sse,validation}.ts`, `server/middleware/{security,session}.ts`, `server/services/avatarService.ts`, and `server/routes/{public,gateway,participant,volunteer,admin}.ts`, mounted under both `/api` and `/api/v1`.
+  - **Non-Blocking Password Security**: Converted `hashPasswordArgon2id` and `verifyPasswordArgon2id` (`server/security/auth.ts`) to async worker-pool `crypto.argon2` guarded by a concurrency semaphore (`MAX_CONCURRENT_ARGON2`) so simultaneous logins never block the Node event loop or exhaust memory.
+  - **Caching & Targeted Queries**: Added `TtlCache` with single-flight promise coalescing (`server/lib/cache.ts`) for `event_config`, `event_timer`, `event_schedule`, `meal_slots`, `announcements`, Google JWKS, and short-TTL `user_sessions` (explicitly invalidated on logout/demotion); replaced full-table `users`/`teams` scans with indexed PostgREST `or=(...)` filters (`findUserByIdentifier`, `findTeamByCodeOrId`).
+  - **Traffic Resilience & SSE Scaling**: Added `AbortSignal.timeout` + GET exponential-backoff retries (`supabaseClient.ts`), gzip JSON compression (`node:zlib`), global + per-IP sliding-window rate limiters with `X-RateLimit-*` headers, per-IP SSE connection caps + keepalive + debounced shared broadcasts (`sseHub`), immutable SPA static caching, and graceful `SIGTERM`/`SIGINT` shutdown draining.
+  - **Security & Expandability Additions**: Added HMAC-SHA256 QR ticket signing/verification (`signTicketQrPayload` / `verifyTicketQrPayload`), `/api/checkin/{inspect,entry,meal}` scanner endpoints, `/api/payment/status`, team-leader-only + rate-limited `/api/payment/submit`, post-verification roster locking, `/api/event/{home,about}` cached public endpoints, and formula-escaped `/api/admin/export/participants.csv`.
+- **Integrated Team Tickets Page (`TeamTicketView`) & Backend**:
+  - Pulled `src/views/TeamTicketView.tsx`, `src/types/tickets.ts`, `src/services/ticketExport.ts`, and `src/styles/team-ticket.css` from `origin/main` (plus `jspdf` dependency and complementary `.qr-usage-guide` rules in `src/styles/tickets.css`).
+  - Added `buildTeamTicketsPayload` (`server/data/supabaseStore.ts`) and `GET /api/tickets/team` (`server/routes/participant.ts`), gating pass issuance strictly behind `paymentStatus === 'Verified'`, auto-provisioning missing member `tickets` rows with HMAC-signed QR payloads in Supabase, and wiring `TeamTicketView` in `src/App.tsx` + `src/services/api.ts`.

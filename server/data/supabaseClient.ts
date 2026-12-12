@@ -1,22 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { env } from '../config/env.js';
 
-// Load local .env into process.env if present (Node 24 native loader)
-const envPath = path.resolve(process.cwd(), '.env');
-if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
-  try {
-    process.loadEnvFile(envPath);
-  } catch {
-    // Ignore if already loaded or malformed
-  }
-}
-
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
-export const AVATARS_BUCKET = process.env.SUPABASE_AVATARS_BUCKET || 'avatars';
+export const AVATARS_BUCKET = env.avatarsBucket;
 
 export function assertSupabaseConfig(): void {
-  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+  if (!env.supabaseUrl || !env.supabaseSecretKey) {
     throw new Error(
       'Missing SUPABASE_URL or SUPABASE_SECRET_KEY in environment (.env). Cannot connect to Supabase.'
     );
@@ -26,8 +13,8 @@ export function assertSupabaseConfig(): void {
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
   assertSupabaseConfig();
   return {
-    apikey: SUPABASE_SECRET_KEY,
-    Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+    apikey: env.supabaseSecretKey,
+    Authorization: `Bearer ${env.supabaseSecretKey}`,
     ...(extra ?? {}),
   };
 }
@@ -45,6 +32,36 @@ export class SupabaseError extends Error {
   }
 }
 
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  retries = 0
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(env.supabaseTimeoutMs),
+      });
+      if (retries > 0 && attempt < retries && RETRYABLE_STATUSES.has(res.status)) {
+        await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+        continue;
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   const text = await res.text();
   if (!res.ok) {
@@ -52,7 +69,12 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
     let code: string | undefined;
     let details: string | undefined;
     try {
-      const parsed = JSON.parse(text) as { message?: string; error?: string; code?: string; details?: string };
+      const parsed = JSON.parse(text) as {
+        message?: string;
+        error?: string;
+        code?: string;
+        details?: string;
+      };
       msg = parsed.message || parsed.error || msg;
       code = parsed.code;
       details = parsed.details;
@@ -65,23 +87,52 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-export async function sbSelect<T>(
-  table: string,
-  query = 'select=*'
-): Promise<T[]> {
-  const url = `${SUPABASE_URL}/rest/v1/${table}${query ? `?${query}` : ''}`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: authHeaders({ Accept: 'application/json' }),
-  });
+export async function sbSelect<T>(table: string, query = 'select=*'): Promise<T[]> {
+  const url = `${env.supabaseUrl}/rest/v1/${table}${query ? `?${query}` : ''}`;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'GET',
+      headers: authHeaders({ Accept: 'application/json' }),
+    },
+    2
+  );
   return parseJsonOrThrow<T[]>(res);
 }
 
-export async function sbSelectSingle<T>(
+export async function sbSelectPaged<T>(
   table: string,
-  query = 'select=*'
-): Promise<T | null> {
-  const rows = await sbSelect<T>(table, query);
+  query = 'select=*',
+  limit = 50,
+  offset = 0
+): Promise<{ rows: T[]; total: number }> {
+  const sep = query ? '&' : '';
+  const url = `${env.supabaseUrl}/rest/v1/${table}?${query}${sep}limit=${limit}&offset=${offset}`;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'GET',
+      headers: authHeaders({
+        Accept: 'application/json',
+        Prefer: 'count=exact',
+      }),
+    },
+    2
+  );
+  const contentRange = res.headers.get('content-range') || '';
+  const rows = await parseJsonOrThrow<T[]>(res);
+  const slashIdx = contentRange.lastIndexOf('/');
+  const parsedTotal = slashIdx !== -1 ? Number(contentRange.slice(slashIdx + 1)) : rows.length;
+  return {
+    rows,
+    total: Number.isFinite(parsedTotal) ? parsedTotal : rows.length,
+  };
+}
+
+export async function sbSelectSingle<T>(table: string, query = 'select=*'): Promise<T | null> {
+  const sep = query ? '&' : '';
+  const finalQuery = /limit=\d+/i.test(query) ? query : `${query}${sep}limit=1`;
+  const rows = await sbSelect<T>(table, finalQuery);
   return rows[0] ?? null;
 }
 
@@ -94,9 +145,11 @@ export async function sbInsert<T>(
   if (options?.upsert) {
     preferParts.push('resolution=merge-duplicates');
   }
-  const conflictQuery = options?.onConflict ? `?on_conflict=${encodeURIComponent(options.onConflict)}` : '';
-  const url = `${SUPABASE_URL}/rest/v1/${table}${conflictQuery}`;
-  const res = await fetch(url, {
+  const conflictQuery = options?.onConflict
+    ? `?on_conflict=${encodeURIComponent(options.onConflict)}`
+    : '';
+  const url = `${env.supabaseUrl}/rest/v1/${table}${conflictQuery}`;
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: authHeaders({
       'Content-Type': 'application/json',
@@ -113,8 +166,8 @@ export async function sbUpdate<T>(
   filterQuery: string,
   patch: Record<string, unknown>
 ): Promise<T[]> {
-  const url = `${SUPABASE_URL}/rest/v1/${table}?${filterQuery}`;
-  const res = await fetch(url, {
+  const url = `${env.supabaseUrl}/rest/v1/${table}?${filterQuery}`;
+  const res = await fetchWithTimeout(url, {
     method: 'PATCH',
     headers: authHeaders({
       'Content-Type': 'application/json',
@@ -130,8 +183,8 @@ export async function sbDelete<T = Record<string, unknown>>(
   table: string,
   filterQuery: string
 ): Promise<T[]> {
-  const url = `${SUPABASE_URL}/rest/v1/${table}?${filterQuery}`;
-  const res = await fetch(url, {
+  const url = `${env.supabaseUrl}/rest/v1/${table}?${filterQuery}`;
+  const res = await fetchWithTimeout(url, {
     method: 'DELETE',
     headers: authHeaders({
       Accept: 'application/json',
@@ -141,48 +194,73 @@ export async function sbDelete<T = Record<string, unknown>>(
   return parseJsonOrThrow<T[]>(res);
 }
 
-export async function sbHealthCheck(): Promise<boolean> {
+export async function sbHealthCheck(): Promise<{ ok: boolean; latencyMs: number }> {
   assertSupabaseConfig();
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/event_config?select=id&limit=1`, {
-    method: 'GET',
-    headers: authHeaders({ Accept: 'application/json' }),
-  });
-  return res.ok;
+  const start = Date.now();
+  try {
+    const res = await fetchWithTimeout(
+      `${env.supabaseUrl}/rest/v1/event_config?select=id&limit=1`,
+      {
+        method: 'GET',
+        headers: authHeaders({ Accept: 'application/json' }),
+      },
+      1
+    );
+    return { ok: res.ok, latencyMs: Date.now() - start };
+  } catch {
+    return { ok: false, latencyMs: Date.now() - start };
+  }
 }
 
 // ============================================================================
 // SUPABASE STORAGE (AVATARS BUCKET)
 // ============================================================================
 
+let bucketFlight: Promise<void> | null = null;
 let bucketEnsured = false;
 
 export async function ensureAvatarsBucket(): Promise<void> {
   if (bucketEnsured) return;
-  assertSupabaseConfig();
-  const listRes = await fetch(`${SUPABASE_URL}/storage/v1/bucket/${encodeURIComponent(AVATARS_BUCKET)}`, {
-    method: 'GET',
-    headers: authHeaders(),
-  });
-  if (listRes.ok) {
+  if (bucketFlight) return bucketFlight;
+
+  bucketFlight = (async () => {
+    assertSupabaseConfig();
+    const listRes = await fetchWithTimeout(
+      `${env.supabaseUrl}/storage/v1/bucket/${encodeURIComponent(AVATARS_BUCKET)}`,
+      {
+        method: 'GET',
+        headers: authHeaders(),
+      },
+      1
+    );
+    if (listRes.ok) {
+      bucketEnsured = true;
+      return;
+    }
+    const createRes = await fetchWithTimeout(
+      `${env.supabaseUrl}/storage/v1/bucket`,
+      {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          id: AVATARS_BUCKET,
+          name: AVATARS_BUCKET,
+          public: false,
+          file_size_limit: 5 * 1024 * 1024,
+          allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
+        }),
+      }
+    );
+    if (!createRes.ok && createRes.status !== 409) {
+      const txt = await createRes.text();
+      throw new Error(`Failed to ensure Supabase avatars bucket (${createRes.status}): ${txt}`);
+    }
     bucketEnsured = true;
-    return;
-  }
-  const createRes = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-    method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({
-      id: AVATARS_BUCKET,
-      name: AVATARS_BUCKET,
-      public: false,
-      file_size_limit: 5 * 1024 * 1024,
-      allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
-    }),
+  })().finally(() => {
+    bucketFlight = null;
   });
-  if (!createRes.ok && createRes.status !== 409) {
-    const txt = await createRes.text();
-    throw new Error(`Failed to ensure Supabase avatars bucket (${createRes.status}): ${txt}`);
-  }
-  bucketEnsured = true;
+
+  return bucketFlight;
 }
 
 export async function uploadAvatarObject(
@@ -192,14 +270,17 @@ export async function uploadAvatarObject(
 ): Promise<void> {
   await ensureAvatarsBucket();
   const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`, {
-    method: 'POST',
-    headers: authHeaders({
-      'Content-Type': mimeType,
-      'x-upsert': 'true',
-    }),
-    body: new Uint8Array(body),
-  });
+  const res = await fetchWithTimeout(
+    `${env.supabaseUrl}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`,
+    {
+      method: 'POST',
+      headers: authHeaders({
+        'Content-Type': mimeType,
+        'x-upsert': 'true',
+      }),
+      body: new Uint8Array(body),
+    }
+  );
   if (!res.ok) {
     const txt = await res.text();
     throw new Error(`Supabase avatar upload failed (${res.status}): ${txt}`);
@@ -211,14 +292,15 @@ export async function downloadAvatarObject(
 ): Promise<{ buffer: Buffer; contentType: string } | null> {
   await ensureAvatarsBucket();
   const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`, {
-    method: 'GET',
-    headers: authHeaders(),
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) {
-    return null;
-  }
+  const res = await fetchWithTimeout(
+    `${env.supabaseUrl}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    },
+    1
+  );
+  if (res.status === 404 || !res.ok) return null;
   const arr = await res.arrayBuffer();
   return {
     buffer: Buffer.from(arr),
@@ -230,8 +312,11 @@ export async function deleteAvatarObject(objectPath: string): Promise<void> {
   if (!objectPath) return;
   await ensureAvatarsBucket();
   const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
-  await fetch(`${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`, {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
+  await fetchWithTimeout(
+    `${env.supabaseUrl}/storage/v1/object/${encodeURIComponent(AVATARS_BUCKET)}/${encodedPath}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    }
+  );
 }

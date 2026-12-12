@@ -371,7 +371,7 @@ export interface DashboardPayload {
   eventTimer?: SharedEventTimer;
   participant: Participant;
   team: TeamInfo;
-  ticket: TicketInfo;
+  ticket: TicketInfo | null;
   payment: PaymentInfo;
   schedule: ScheduleItem[];
   foodSchedule: FoodItem[];

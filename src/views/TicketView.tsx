@@ -10,11 +10,36 @@ import { StatusIndicator } from '../components/StatusIndicator';
 export interface TicketViewProps {
   participant: Participant;
   team: TeamInfo;
-  ticket: TicketInfo;
+  ticket: TicketInfo | null;
 }
 
 export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticket }) => {
   const [copied, setCopied] = useState(false);
+
+  if (!ticket) {
+    return (
+      <MetallicCard
+        featured
+        title="OFFICIAL HACKUTSAV '27 GATE PASS"
+        subtitle="PAYMENT VERIFICATION REQUIRED"
+        icon={<IconTicket size={17} color="#E11D38" />}
+        headerRight={<StatusIndicator label="LOCKED" tone="pending" />}
+      >
+        <div
+          style={{
+            padding: '16px',
+            background: 'rgba(48,0,9,0.45)',
+            border: '1px solid rgba(225,29,56,0.45)',
+            color: '#D8D2C5',
+            fontSize: '0.84rem',
+            lineHeight: 1.6,
+          }}
+        >
+          Your team&apos;s payment has not been verified yet. Digital gate passes and QR codes will appear here once payment is completed.
+        </div>
+      </MetallicCard>
+    );
+  }
 
   const handleCopyId = async () => {
     try {

@@ -12,6 +12,7 @@ import type {
   SharedEventTimer,
   UserRole,
 } from './types/dashboard';
+import type { TeamTicketData } from './types/tickets';
 import { AdminPortal } from './views/admin/AdminPortal';
 import { AboutView } from './views/AboutView';
 import { AnnouncementsView } from './views/AnnouncementsView';
@@ -24,8 +25,8 @@ import { ParticipantAuthView } from './views/ParticipantAuthView';
 import { PaymentView } from './views/PaymentView';
 import { ProfileView } from './views/ProfileView';
 import { ScheduleView } from './views/ScheduleView';
+import { TeamTicketView } from './views/TeamTicketView';
 import { TeamView } from './views/TeamView';
-import { TicketView } from './views/TicketView';
 import { VolunteerPortal } from './views/volunteer/VolunteerPortal';
 
 export const App: React.FC = () => {
@@ -36,6 +37,7 @@ export const App: React.FC = () => {
   const isParticipantDashboardRoute =
     routePath === '/participant' || routePath === '/participant/dashboard';
   const [data, setData] = useState<DashboardPayload | null>(null);
+  const [teamTickets, setTeamTickets] = useState<TeamTicketData | null>(null);
   const [clockSkewMs, setClockSkewMs] = useState(0);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [loading, setLoading] = useState(false);
@@ -121,12 +123,27 @@ export const App: React.FC = () => {
     return () => events.close();
   }, [gatewayAuthenticated, gatewayRole]);
 
+  const loadTeamTickets = async () => {
+    try {
+      const ticketsPayload = await api.getTeamTickets();
+      setTeamTickets(ticketsPayload);
+    } catch {
+      // Keep prior state cleanly on transient failure
+    }
+  };
+
   const loadParticipantDashboard = async (redirectOnUnauth = true) => {
     setLoading(true);
     setError(null);
     try {
-      const payload = await api.getDashboard();
+      const [payload, ticketsPayload] = await Promise.all([
+        api.getDashboard(),
+        api.getTeamTickets().catch(() => null),
+      ]);
       setData(payload);
+      if (ticketsPayload) {
+        setTeamTickets(ticketsPayload);
+      }
       if (payload.eventTimer) {
         setClockSkewMs(payload.eventTimer.serverTimeMs - Date.now());
       }
@@ -165,6 +182,7 @@ export const App: React.FC = () => {
           if (payload.eventTimer) {
             setClockSkewMs(payload.eventTimer.serverTimeMs - Date.now());
           }
+          void loadTeamTickets();
         })
         .catch(() => {
           // ignore if logged out
@@ -201,6 +219,7 @@ export const App: React.FC = () => {
       await api.gatewayLogout().catch(() => {});
     }
     setData(null);
+    setTeamTickets(null);
     setGatewayAuthenticated(false);
     setGatewayAccount(null);
     setGatewayRole(null);
@@ -456,6 +475,17 @@ export const App: React.FC = () => {
           {activeNav === 'team' && (
             <TeamView
               team={data.team}
+              currentParticipantId={data.participant.id}
+              onCreateTeam={async (payload) => {
+                const res = await api.createTeam(payload);
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
+              onJoinTeam={async (payload) => {
+                const res = await api.joinTeam(payload);
+                setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                void loadParticipantDashboard(false);
+              }}
               onUpdateTeam={async (payload) => {
                 const res = await api.updateTeam(payload);
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
@@ -463,6 +493,7 @@ export const App: React.FC = () => {
               onAddMember={async (payload) => {
                 const res = await api.addTeamMember(payload);
                 setData((prev) => (prev ? { ...prev, team: res.team } : prev));
+                return res;
               }}
             />
           )}
@@ -492,7 +523,16 @@ export const App: React.FC = () => {
           )}
 
           {activeNav === 'ticket' && (
-            <TicketView participant={data.participant} team={data.team} ticket={data.ticket} />
+            <TeamTicketView
+              team={teamTickets?.team ?? data.team}
+              passes={teamTickets?.passes ?? []}
+              currentParticipantId={teamTickets?.currentParticipantId ?? data.participant.id}
+              paymentStatus={teamTickets?.paymentStatus ?? data.payment.status}
+              onRetryPaymentStatus={() => {
+                void loadTeamTickets();
+                void loadParticipantDashboard(false);
+              }}
+            />
           )}
 
           {activeNav === 'payment' && (

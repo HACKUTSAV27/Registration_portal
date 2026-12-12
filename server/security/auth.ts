@@ -1,32 +1,68 @@
 import crypto from 'node:crypto';
 import type express from 'express';
+import { env } from '../config/env.js';
 
 const ARGON_MEMORY_KIB = 65536;
 const ARGON_PASSES = 3;
 const ARGON_PARALLELISM = 1;
 const ARGON_TAG_LEN = 32;
 
-type Argon2SyncFn = (
-  algorithm: 'argon2id' | 'argon2i' | 'argon2d',
-  options: {
-    message: string;
-    nonce: Buffer;
-    parallelism: number;
-    tagLength: number;
-    memory: number;
-    passes: number;
-  }
-) => Buffer;
+type Argon2Params = {
+  message: string;
+  nonce: Buffer;
+  parallelism: number;
+  tagLength: number;
+  memory: number;
+  passes: number;
+};
 
-const argon2Sync = (crypto as unknown as { argon2Sync: Argon2SyncFn }).argon2Sync;
+type Argon2AsyncFn = (
+  algorithm: 'argon2id' | 'argon2i' | 'argon2d',
+  options: Argon2Params,
+  callback: (err: Error | null, derivedKey: Buffer) => void
+) => void;
+
+const argon2Async = (crypto as unknown as { argon2: Argon2AsyncFn }).argon2;
+
+// Concurrency semaphore so simultaneous login bursts do not exhaust RAM (each hash uses 64 MiB)
+let activeArgon2Ops = 0;
+const argon2WaitQueue: Array<() => void> = [];
+
+async function withArgon2Permit<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeArgon2Ops >= env.maxConcurrentArgon2) {
+    await new Promise<void>((resolve) => {
+      argon2WaitQueue.push(resolve);
+    });
+  }
+  activeArgon2Ops += 1;
+  try {
+    return await fn();
+  } finally {
+    activeArgon2Ops -= 1;
+    const next = argon2WaitQueue.shift();
+    if (next) next();
+  }
+}
+
+function runArgon2Async(params: Argon2Params): Promise<Buffer> {
+  return withArgon2Permit(
+    () =>
+      new Promise<Buffer>((resolve, reject) => {
+        argon2Async('argon2id', params, (err, derivedKey) => {
+          if (err) reject(err);
+          else resolve(derivedKey);
+        });
+      })
+  );
+}
 
 /**
- * Hashes a plaintext password using Node 24 native Argon2id with a 16-byte random salt.
- * Stored format: argon2id$m=65536,t=3,p=1$<saltHex>$<tagHex>
+ * Non-blocking Argon2id password hash executed on Node's libuv worker pool
+ * with bounded memory concurrency.
  */
-export function hashPasswordArgon2id(password: string): string {
+export async function hashPasswordArgon2id(password: string): Promise<string> {
   const nonce = crypto.randomBytes(16);
-  const tag = argon2Sync('argon2id', {
+  const tag = await runArgon2Async({
     message: password,
     nonce,
     parallelism: ARGON_PARALLELISM,
@@ -40,9 +76,12 @@ export function hashPasswordArgon2id(password: string): string {
 }
 
 /**
- * Constant-time Argon2id password verification.
+ * Non-blocking, constant-time Argon2id password verification.
  */
-export function verifyPasswordArgon2id(password: string, encoded: string): boolean {
+export async function verifyPasswordArgon2id(
+  password: string,
+  encoded: string
+): Promise<boolean> {
   try {
     const parts = encoded.split('$');
     if (parts.length !== 4 || parts[0] !== 'argon2id') return false;
@@ -57,7 +96,7 @@ export function verifyPasswordArgon2id(password: string, encoded: string): boole
     const expectedTag = Buffer.from(parts[3], 'hex');
     if (!nonce.length || !expectedTag.length) return false;
 
-    const computed = argon2Sync('argon2id', {
+    const computed = await runArgon2Async({
       message: password,
       nonce,
       parallelism: paramPairs.p || ARGON_PARALLELISM,
@@ -78,6 +117,151 @@ export function generateSessionToken(): string {
 
 export function hashSessionToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+let cachedQrKey: Buffer | null = null;
+
+function getQrSigningKey(): Buffer {
+  if (cachedQrKey) return cachedQrKey;
+  if (env.qrSigningSecret) {
+    cachedQrKey = crypto.createHash('sha256').update(env.qrSigningSecret).digest();
+    return cachedQrKey;
+  }
+  if (!env.supabaseSecretKey) {
+    throw new Error('Missing QR_SIGNING_SECRET or SUPABASE_SECRET_KEY for ticket signing.');
+  }
+  cachedQrKey = Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      Buffer.from(env.supabaseSecretKey, 'utf8'),
+      Buffer.from('hackutsav27-qr-salt', 'utf8'),
+      Buffer.from('qr-signing-v1', 'utf8'),
+      32
+    )
+  );
+  return cachedQrKey;
+}
+
+export interface SignedTicketPayload {
+  version: 'v2';
+  participantId: string;
+  ticketCode: string;
+  sig: string;
+}
+
+/**
+ * Formats ticket QR payload as clean human-readable plain text containing
+ * the participant's Name and Register Number.
+ */
+export function formatTicketQrText(input: {
+  name: string;
+  participantId: string;
+}): string {
+  const cleanName = String(input.name || 'PARTICIPANT').replace(/[\r\n]+/g, ' ').trim();
+  const cleanId = String(input.participantId || '').trim();
+  return `Name: ${cleanName}\nRegister No: ${cleanId}`;
+}
+
+export function signTicketQrPayload(input: {
+  participantId: string;
+  name?: string;
+  team?: string;
+  status?: string;
+  ticketCode: string;
+}): string {
+  if (input.name) {
+    return formatTicketQrText({ name: input.name, participantId: input.participantId });
+  }
+  const canonical = `${input.participantId}|${input.ticketCode}`;
+  const sig = crypto
+    .createHmac('sha256', getQrSigningKey())
+    .update(canonical)
+    .digest('base64url')
+    .slice(0, 24);
+
+  return `HU27.v2.${input.participantId}.${input.ticketCode}.${sig}`;
+}
+
+export function verifyTicketQrPayload(rawQr: string): {
+  valid: boolean;
+  signed: boolean;
+  participantId?: string;
+  ticketCode?: string;
+} {
+  const trimmed = String(rawQr || '').trim();
+  if (!trimmed) return { valid: false, signed: false };
+
+  // Plain-text Name + Register No QR format
+  const regNoMatch =
+    trimmed.match(/^Register\s*No\s*:\s*([A-Za-z0-9_-]+)/im) ||
+    trimmed.match(/^(HU27-P-[A-Za-z0-9_-]+)$/i);
+  if (regNoMatch?.[1]) {
+    return {
+      valid: true,
+      signed: false,
+      participantId: regNoMatch[1].trim().toUpperCase(),
+    };
+  }
+
+  // Compact signed v2 token: HU27.v2.<participantId>.<ticketCode>.<sig>
+  if (trimmed.startsWith('HU27.v2.')) {
+    const parts = trimmed.split('.');
+    if (parts.length !== 5) return { valid: false, signed: true };
+    const [, , participantId, ticketCode, sig] = parts;
+    if (!participantId || !ticketCode || !sig) return { valid: false, signed: true };
+
+    const canonical = `${participantId}|${ticketCode}`;
+    const expected = crypto
+      .createHmac('sha256', getQrSigningKey())
+      .update(canonical)
+      .digest('base64url')
+      .slice(0, 24);
+
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { valid: false, signed: true };
+    }
+    return { valid: true, signed: true, participantId, ticketCode };
+  }
+
+  // Backward-compatible signed v1 JSON verification (rejects unsigned JSON)
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      event?: string;
+      participantId?: string;
+      team?: string;
+      ticketCode?: string;
+      sig?: string;
+    };
+    if (
+      parsed.event !== 'HACKUTSAV_27' ||
+      typeof parsed.participantId !== 'string' ||
+      typeof parsed.ticketCode !== 'string' ||
+      typeof parsed.sig !== 'string'
+    ) {
+      return { valid: false, signed: false };
+    }
+    const canonical = `${parsed.participantId}|${parsed.team || ''}|${parsed.ticketCode}`;
+    const expected = crypto
+      .createHmac('sha256', getQrSigningKey())
+      .update(canonical)
+      .digest('base64url')
+      .slice(0, 22);
+    const a = Buffer.from(parsed.sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { valid: false, signed: true };
+    }
+    return {
+      valid: true,
+      signed: true,
+      participantId: parsed.participantId,
+      ticketCode: parsed.ticketCode,
+    };
+  } catch {
+    return { valid: false, signed: false };
+  }
 }
 
 export function parseCookies(req: express.Request): Record<string, string> {
@@ -103,9 +287,9 @@ export function setHttpOnlyCookie(
   res: express.Response,
   name: string,
   value: string,
-  maxAgeSeconds = 60 * 60 * 12
+  maxAgeSeconds = Math.floor(env.sessionTtlMs / 1000)
 ): void {
-  const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const secureFlag = env.isProduction ? '; Secure' : '';
   res.append(
     'Set-Cookie',
     `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${maxAgeSeconds}`
@@ -113,56 +297,6 @@ export function setHttpOnlyCookie(
 }
 
 export function clearHttpOnlyCookie(res: express.Response, name: string): void {
-  const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const secureFlag = env.isProduction ? '; Secure' : '';
   res.append('Set-Cookie', `${name}=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`);
-}
-
-/**
- * In-memory per-IP login rate limiter with periodic stale-entry pruning.
- */
-export function createLoginRateLimiter(maxAttempts = 5, windowMs = 15 * 60 * 1000) {
-  const attempts = new Map<string, number[]>();
-
-  function getClientKey(req: express.Request): string {
-    return req.ip || req.socket.remoteAddress || 'unknown';
-  }
-
-  function pruneIfLarge(now: number): void {
-    if (attempts.size <= 1000) return;
-    for (const [k, list] of attempts.entries()) {
-      const fresh = list.filter((ts) => now - ts < windowMs);
-      if (fresh.length === 0) attempts.delete(k);
-      else attempts.set(k, fresh);
-    }
-  }
-
-  return {
-    check(req: express.Request): { allowed: boolean; retryAfterSec: number } {
-      const key = getClientKey(req);
-      const now = Date.now();
-      const recent = (attempts.get(key) ?? []).filter((ts) => now - ts < windowMs);
-      if (recent.length === 0) {
-        attempts.delete(key);
-        return { allowed: true, retryAfterSec: 0 };
-      }
-      attempts.set(key, recent);
-      if (recent.length >= maxAttempts) {
-        const oldest = recent[0];
-        const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
-        return { allowed: false, retryAfterSec };
-      }
-      return { allowed: true, retryAfterSec: 0 };
-    },
-    recordFailure(req: express.Request): void {
-      const key = getClientKey(req);
-      const now = Date.now();
-      pruneIfLarge(now);
-      const recent = (attempts.get(key) ?? []).filter((ts) => now - ts < windowMs);
-      recent.push(now);
-      attempts.set(key, recent);
-    },
-    reset(req: express.Request): void {
-      attempts.delete(getClientKey(req));
-    },
-  };
 }

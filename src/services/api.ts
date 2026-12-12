@@ -17,6 +17,7 @@ import type {
   VolunteerDashboardPayload,
   VolunteerProfile,
 } from '../types/dashboard';
+import type { TeamTicketData } from '../types/tickets';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -56,7 +57,7 @@ export interface RegisterParticipantPayload {
   branch: string;
   year: string;
   role: string;
-  teamMode: 'create' | 'join';
+  teamMode?: 'create' | 'join';
   teamName?: string;
   domain?: string;
   projectName?: string;
@@ -134,6 +135,8 @@ export const api = {
 
   getDashboard: () => request<DashboardPayload>('/api/dashboard'),
 
+  getTeamTickets: () => request<TeamTicketData>('/api/tickets/team'),
+
   updateParticipant: (payload: Partial<Participant>) =>
     request<{ participant: Participant; team: TeamInfo }>('/api/participant', {
       method: 'PATCH',
@@ -167,6 +170,24 @@ export const api = {
       method: 'DELETE',
     }),
 
+  createTeam: (payload: {
+    name: string;
+    domain?: string;
+    projectName?: string;
+    projectSummary?: string;
+    repoUrl?: string;
+  }) =>
+    request<{ team: TeamInfo }>('/api/team/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  joinTeam: (payload: { teamCode: string }) =>
+    request<{ team: TeamInfo }>('/api/team/join', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   updateTeam: (
     payload: Partial<Pick<TeamInfo, 'name' | 'domain' | 'projectName' | 'projectSummary' | 'repoUrl'>>
   ) =>
@@ -176,7 +197,12 @@ export const api = {
     }),
 
   addTeamMember: (payload: { name: string; role: string; email: string }) =>
-    request<{ team: TeamInfo }>('/api/team/members', {
+    request<{
+      team: TeamInfo;
+      teamCode?: string;
+      gmailComposeUrl?: string;
+      mailtoUrl?: string;
+    }>('/api/team/members', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
