@@ -23,7 +23,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
 }) => {
   const { isLight } = useTheme();
   if (!open) return null;
-  const accent = isLight ? '#38BDF8' : '#E11D38';
+  const accent = isLight ? '#C8102E' : '#E11D38';
 
   const unreadCount = announcements.filter((a) => !a.read).length;
 
@@ -58,7 +58,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <IconAnnouncements size={17} color={accent} />
-          <span style={{ fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', color: '#D8D2C5' }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--hu-cream-silver)' }}>
             COMMAND ALERTS ({unreadCount})
           </span>
         </div>
@@ -109,15 +109,15 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
               padding: '12px',
               background: item.read
                 ? isLight
-                  ? 'rgba(34, 41, 54, 0.72)'
+                  ? 'rgba(246, 241, 234, 0.88)'
                   : 'rgba(10, 7, 9, 0.7)'
                 : isLight
-                ? 'rgba(14, 165, 233, 0.18)'
+                ? 'rgba(181, 18, 42, 0.08)'
                 : 'rgba(48, 0, 9, 0.45)',
               border: item.read
-                ? '1px solid rgba(153, 150, 154, 0.2)'
+                ? '1px solid rgba(153, 150, 154, 0.24)'
                 : isLight
-                ? '1px solid rgba(56, 189, 248, 0.55)'
+                ? '1px solid rgba(181, 18, 42, 0.45)'
                 : '1px solid rgba(225, 29, 56, 0.55)',
               cursor: item.read ? 'default' : 'pointer',
               transition: 'border-color 180ms ease, background 180ms ease',
@@ -140,7 +140,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
               style={{
                 fontSize: '0.72rem',
                 fontWeight: 700,
-                color: '#D8D2C5',
+                color: 'var(--hu-cream-silver)',
                 marginTop: '5px',
                 letterSpacing: '0.06em',
               }}
@@ -165,7 +165,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
                 margin: '6px 0 0',
                 fontSize: '0.68rem',
                 lineHeight: 1.45,
-                color: 'rgba(216, 210, 197, 0.78)',
+                color: isLight ? '#4E484E' : 'rgba(216, 210, 197, 0.78)',
               }}
             >
               {item.message}

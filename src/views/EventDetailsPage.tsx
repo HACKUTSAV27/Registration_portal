@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { GlobalBackground } from '../components/EventDetailsEffects';
+import { GlobalBackground } from '../components/GlobalBackground';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { api, type PublicHomePayload } from '../services/api';
 import '../styles/event-details.css';

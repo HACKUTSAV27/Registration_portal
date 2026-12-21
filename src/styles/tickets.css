@@ -48,11 +48,16 @@
 }
 
 html[data-theme='light'] .ticket-page .qr-usage-guide {
-  background: rgba(38, 46, 60, 0.85);
-  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(255, 253, 250, 0.94);
+  border-color: rgba(181, 18, 42, 0.32);
+}
+
+html[data-theme='light'] .ticket-page .qr-guide-heading p:last-child {
+  color: #4f484e;
 }
 
 html[data-theme='light'] .ticket-page .qr-guide-item {
-  background: rgba(46, 56, 72, 0.78);
-  border-color: rgba(226, 232, 240, 0.22);
+  background: rgba(246, 241, 234, 0.92);
+  border-color: rgba(24, 21, 24, 0.14);
+  color: #1f1b1f;
 }

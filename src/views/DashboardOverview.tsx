@@ -259,10 +259,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <MetallicCard
             featured
             interactive
+            className="hu-bounty-highlight-card"
             style={{
               padding: '18px',
-              background:
-                'linear-gradient(145deg, rgba(64, 4, 15, 0.72) 0%, rgba(12, 5, 7, 0.94) 100%)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>

@@ -123,7 +123,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   fontSize: '0.54rem',
                   fontWeight: 600,
                   letterSpacing: '0.18em',
-                  color: '#B5122A',
+                  color: 'var(--hu-crimson)',
                   marginTop: '2px',
                   whiteSpace: 'nowrap',
                 }}
@@ -170,13 +170,13 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   minWidth: '16px',
                   height: '16px',
                   padding: '0 4px',
-                  background: '#E11D38',
-                  color: '#F3EFE8',
+                  background: 'var(--hu-crimson-bright)',
+                  color: '#FFFFFF',
                   fontSize: '0.56rem',
                   fontWeight: 800,
                   display: 'grid',
                   placeItems: 'center',
-                  boxShadow: '0 0 10px rgba(225, 29, 56, 0.9)',
+                  boxShadow: '0 0 10px rgba(var(--hu-accent-rgb), 0.75)',
                 }}
               >
                 {unreadCount}

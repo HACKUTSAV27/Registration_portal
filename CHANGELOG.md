@@ -7,6 +7,10 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-21
+- **Authentic Light Mode Overhaul (Synced with Dark Mode Brand)**:
+  - Kept Dark Mode (`#050506` Obsidian / Crimson / Metallic Cream Silver) untouched.
+  - Replaced the mismatched dark-slate/electric-blue `data-theme="light"` overrides across `tokens.css`, `global.css`, `landing.css`, `event-details.css`, `team-ticket.css`, `tickets.css`, `GlobalBackground.tsx`, `AnimatedMotionCircle.tsx`, `MetallicCard.tsx`, `DashboardHeader.tsx`, `DashboardSidebar.tsx`, `NotificationPanel.tsx`, and `DashboardOverview.tsx` with an authentic **Warm Alabaster / Metallic Pearl + Brand Crimson** light theme (`#f3efe9` base, `#fffdfa` cards, `#171417` gunmetal ink, and matching `#b5122a` / `#c8102e` crimson accents).
+  - Wired `EventDetailsPage.tsx` to use the unified theme-aware `GlobalBackground` so standalone `/about` adapts cleanly in both modes.
 - **Mobile-Responsive Interface Upgrade (Phones & Tablets, Dark & Light Modes)**:
   - Added `viewport-fit=cover` in `index.html` and safe-area inset handling across frozen headers, drawers, and bottom navigation.
   - Added a fixed **Mobile Bottom Quick Navigation Bar** (`.hu-mobile-bottom-nav` in `DashboardLayout.tsx` & `src/styles/global.css`) for `<= 767px` viewports across Participant, Volunteer, and Admin portals (top 4 views + `More` drawer trigger, badge counts, Dark/Light HUD theme support, hidden on print).

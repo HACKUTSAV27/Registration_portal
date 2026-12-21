@@ -123,7 +123,13 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, overflowY: 'auto' }}>
         {navItems.map((item) => {
           const isActive = activeNav === item.id;
-          const iconColor = isActive ? (isLight ? '#38BDF8' : '#E11D38') : isLight ? '#CBD5E1' : '#99969A';
+          const iconColor = isActive
+            ? isLight
+              ? '#C8102E'
+              : '#E11D38'
+            : isLight
+            ? '#5F585E'
+            : '#99969A';
           const badgeCount =
             item.badge !== undefined
               ? item.badge
@@ -222,9 +228,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       <div
         style={{
           paddingTop: '14px',
-          borderTop: isLight
-            ? '1px solid rgba(56, 189, 248, 0.25)'
-            : '1px solid rgba(181, 18, 42, 0.25)',
+          borderTop: '1px solid rgba(var(--hu-accent-deep-rgb), 0.25)',
           marginTop: '12px',
         }}
       >
@@ -254,7 +258,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
             transition: 'all 180ms ease',
           }}
         >
-          <IconLogout color={isLight ? '#38BDF8' : '#E11D38'} />
+          <IconLogout color={isLight ? '#B5122A' : '#E11D38'} />
           <span>Logout</span>
         </button>
       </div>

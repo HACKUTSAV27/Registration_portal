@@ -192,8 +192,8 @@ export const GlobalBackground: React.FC = () => {
       nodes.forEach((pts, idx) => {
         const grad = ctx.createLinearGradient(pts[0][0], pts[0][1], pts[3][0], pts[3][1]);
         grad.addColorStop(0, `rgba(226, 232, 240, ${traceAlpha})`);
-        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.48)');
-        grad.addColorStop(1, 'rgba(226, 232, 240, 0.08)');
+        grad.addColorStop(0.55, 'rgba(181, 18, 42, 0.24)');
+        grad.addColorStop(1, 'rgba(24, 21, 24, 0.04)');
         ctx.strokeStyle = grad;
         ctx.beginPath();
         pts.forEach(([x, y], pIdx) => {
@@ -204,19 +204,19 @@ export const GlobalBackground: React.FC = () => {
         });
         ctx.stroke();
 
-        // Subtle glowing electric-blue node pulse at segment end
+        // Subtle glowing crimson node pulse at segment end
         const end = pts[2];
         const nx = end[0] + currentPx * 0.25;
         const ny = end[1] + currentPy * 0.25;
         const glow = 0.55 + 0.45 * Math.sin(t * 1.4 + idx);
-        ctx.fillStyle = `rgba(56, 189, 248, ${0.8 * glow})`;
+        ctx.fillStyle = `rgba(181, 18, 42, ${0.42 * glow})`;
         ctx.beginPath();
         ctx.arc(nx, ny, 2.2, 0, Math.PI * 2);
         ctx.fill();
       });
 
       // Subtle crosshair HUD markers
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+      ctx.strokeStyle = 'rgba(24, 21, 24, 0.14)';
       ctx.lineWidth = 1;
       const markers: Array<[number, number]> = [
         [width * 0.3, height * 0.44],
@@ -262,11 +262,11 @@ export const GlobalBackground: React.FC = () => {
 
       const ribbonGrad = ctx.createLinearGradient(0, 0, width, 0);
       if (lightMode) {
-        ribbonGrad.addColorStop(0, 'rgba(14, 165, 233, 0)');
-        ribbonGrad.addColorStop(0.25, `rgba(56, 189, 248, ${alpha * 0.92})`);
-        ribbonGrad.addColorStop(0.5, `rgba(226, 232, 240, ${alpha * 0.6})`);
-        ribbonGrad.addColorStop(0.75, `rgba(14, 165, 233, ${alpha * 0.88})`);
-        ribbonGrad.addColorStop(1, 'rgba(3, 105, 161, 0)');
+        ribbonGrad.addColorStop(0, 'rgba(181, 18, 42, 0)');
+        ribbonGrad.addColorStop(0.25, `rgba(181, 18, 42, ${alpha * 0.42})`);
+        ribbonGrad.addColorStop(0.5, `rgba(225, 29, 56, ${alpha * 0.55})`);
+        ribbonGrad.addColorStop(0.75, `rgba(110, 96, 102, ${alpha * 0.28})`);
+        ribbonGrad.addColorStop(1, 'rgba(181, 18, 42, 0)');
       } else {
         ribbonGrad.addColorStop(0, 'rgba(181, 18, 42, 0)');
         ribbonGrad.addColorStop(0.22, `rgba(181, 18, 42, ${alpha * 0.7})`);
@@ -299,37 +299,37 @@ export const GlobalBackground: React.FC = () => {
         const maxDim = Math.max(width, height);
 
         if (lightMode) {
-          // Reference Light Mode: Brushed Steel-Slate Base + Electric Blue HUD
-          ctx.fillStyle = '#2a323f';
+          // Authentic Light Mode: Warm Alabaster-Pearl Base + Brand Crimson Silk Waves
+          ctx.fillStyle = '#f3efe9';
           ctx.fillRect(0, 0, width, height);
 
-          const slateGrad = ctx.createRadialGradient(
-            width * 0.52 + currentPx * 0.4,
-            height * 0.46 + currentPy * 0.4,
+          const pearlGrad = ctx.createRadialGradient(
+            width * 0.52 + currentPx * 0.35,
+            height * 0.44 + currentPy * 0.35,
             maxDim * 0.04,
             width * 0.52,
-            height * 0.46,
-            maxDim * 0.86
+            height * 0.44,
+            maxDim * 0.88
           );
-          slateGrad.addColorStop(0, '#4a5568');
-          slateGrad.addColorStop(0.45, '#323b4a');
-          slateGrad.addColorStop(1, '#1d232e');
-          ctx.fillStyle = slateGrad;
+          pearlGrad.addColorStop(0, '#ffffff');
+          pearlGrad.addColorStop(0.52, '#f5f0e9');
+          pearlGrad.addColorStop(1, '#e6ded3');
+          ctx.fillStyle = pearlGrad;
           ctx.fillRect(0, 0, width, height);
 
-          // Soft atmospheric electric-blue focal aura around center ring
-          const blueAura = ctx.createRadialGradient(
+          // Soft blush-crimson focal aura matching Dark Mode identity
+          const crimsonAura = ctx.createRadialGradient(
             width * 0.55 + currentPx * 0.75,
-            height * 0.5 + currentPy * 0.75,
+            height * 0.48 + currentPy * 0.75,
             0,
             width * 0.55,
-            height * 0.5,
+            height * 0.48,
             maxDim * 0.52
           );
-          blueAura.addColorStop(0, `rgba(56, 189, 248, ${0.16 * breath})`);
-          blueAura.addColorStop(0.55, `rgba(14, 165, 233, ${0.09 * breath})`);
-          blueAura.addColorStop(1, 'rgba(30, 36, 47, 0)');
-          ctx.fillStyle = blueAura;
+          crimsonAura.addColorStop(0, `rgba(200, 16, 46, ${0.09 * breath})`);
+          crimsonAura.addColorStop(0.55, `rgba(181, 18, 42, ${0.04 * breath})`);
+          crimsonAura.addColorStop(1, 'rgba(243, 239, 233, 0)');
+          ctx.fillStyle = crimsonAura;
           ctx.fillRect(0, 0, width, height);
 
           drawCircuitTraces(elapsed);
@@ -341,9 +341,9 @@ export const GlobalBackground: React.FC = () => {
             3.2,
             0.25,
             height * 0.34,
-            'rgba(56, 189, 248, 0.16)',
-            'rgba(14, 165, 233, 0.1)',
-            0.14,
+            'rgba(181, 18, 42, 0.075)',
+            'rgba(225, 29, 56, 0.045)',
+            0.09,
             0.4
           );
           drawFabricWave(
@@ -353,15 +353,15 @@ export const GlobalBackground: React.FC = () => {
             2.8,
             0.2,
             height * 0.38,
-            'rgba(14, 165, 233, 0.14)',
-            'rgba(3, 105, 161, 0.12)',
-            0.12,
+            'rgba(120, 108, 114, 0.065)',
+            'rgba(181, 18, 42, 0.04)',
+            0.08,
             0.65
           );
 
-          drawEnergyRibbon(elapsed, 0.24, height * 0.038, 3.6, 0.36, 0.0, 0.42, 1.3, true);
-          drawEnergyRibbon(elapsed, 0.56, height * 0.052, 2.9, 0.3, 2.3, 0.48, 1.6, true);
-          drawEnergyRibbon(elapsed, 0.8, height * 0.04, 4.4, 0.42, 4.7, 0.34, 1.1, true);
+          drawEnergyRibbon(elapsed, 0.24, height * 0.038, 3.6, 0.36, 0.0, 0.34, 1.2, true);
+          drawEnergyRibbon(elapsed, 0.56, height * 0.052, 2.9, 0.3, 2.3, 0.38, 1.4, true);
+          drawEnergyRibbon(elapsed, 0.8, height * 0.04, 4.4, 0.42, 4.7, 0.26, 1.0, true);
         } else {
           // Original Dark Mode: Deep Obsidian + Crimson Burgundy Base
           ctx.fillStyle = '#050506';
@@ -474,13 +474,13 @@ export const GlobalBackground: React.FC = () => {
           const pGrad = ctx.createRadialGradient(px, py, 0, px, py, glowRadius);
           if (lightMode) {
             if (p.isSilver) {
-              pGrad.addColorStop(0, `rgba(255, 255, 255, ${finalAlpha})`);
-              pGrad.addColorStop(0.45, `rgba(56, 189, 248, ${finalAlpha * 0.55})`);
-              pGrad.addColorStop(1, 'rgba(42, 50, 63, 0)');
+              pGrad.addColorStop(0, `rgba(92, 82, 88, ${finalAlpha * 0.42})`);
+              pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.22})`);
+              pGrad.addColorStop(1, 'rgba(243, 239, 233, 0)');
             } else {
-              pGrad.addColorStop(0, `rgba(56, 189, 248, ${finalAlpha})`);
-              pGrad.addColorStop(0.45, `rgba(14, 165, 233, ${finalAlpha * 0.38})`);
-              pGrad.addColorStop(1, 'rgba(42, 50, 63, 0)');
+              pGrad.addColorStop(0, `rgba(200, 16, 46, ${finalAlpha * 0.52})`);
+              pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.2})`);
+              pGrad.addColorStop(1, 'rgba(243, 239, 233, 0)');
             }
           } else if (p.isSilver) {
             pGrad.addColorStop(0, `rgba(216, 210, 197, ${finalAlpha})`);
@@ -508,7 +508,7 @@ export const GlobalBackground: React.FC = () => {
           maxDim * 0.82
         );
         vignette.addColorStop(0, 'rgba(5, 5, 6, 0)');
-        vignette.addColorStop(1, lightMode ? 'rgba(18, 22, 30, 0.42)' : 'rgba(5, 5, 6, 0.62)');
+        vignette.addColorStop(1, lightMode ? 'rgba(62, 34, 40, 0.08)' : 'rgba(5, 5, 6, 0.62)');
         ctx.fillStyle = vignette;
         ctx.fillRect(0, 0, width, height);
       }

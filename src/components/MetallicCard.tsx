@@ -47,8 +47,8 @@ export const MetallicCard: React.FC<MetallicCardProps> = ({
           left: 5,
           width: 9,
           height: 9,
-          borderTop: '1.5px solid rgba(225, 29, 56, 0.72)',
-          borderLeft: '1.5px solid rgba(225, 29, 56, 0.72)',
+          borderTop: '1.5px solid rgba(var(--hu-accent-rgb), 0.72)',
+          borderLeft: '1.5px solid rgba(var(--hu-accent-rgb), 0.72)',
           pointerEvents: 'none',
         }}
       />
@@ -85,9 +85,9 @@ export const MetallicCard: React.FC<MetallicCardProps> = ({
                   justifyContent: 'center',
                   width: '30px',
                   height: '30px',
-                  background: 'rgba(181, 18, 42, 0.16)',
-                  border: '1px solid rgba(181, 18, 42, 0.45)',
-                  color: '#E11D38',
+                  background: 'rgba(var(--hu-accent-deep-rgb), 0.14)',
+                  border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.45)',
+                  color: 'var(--hu-crimson-bright)',
                   flexShrink: 0,
                 }}
               >
@@ -103,7 +103,7 @@ export const MetallicCard: React.FC<MetallicCardProps> = ({
                     fontWeight: 700,
                     letterSpacing: '0.14em',
                     textTransform: 'uppercase',
-                    color: '#D8D2C5',
+                    color: 'var(--hu-cream-silver)',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -118,7 +118,7 @@ export const MetallicCard: React.FC<MetallicCardProps> = ({
                     fontSize: '0.64rem',
                     fontWeight: 500,
                     letterSpacing: '0.12em',
-                    color: '#99969A',
+                    color: 'var(--hu-muted-silver)',
                     marginTop: '3px',
                     textTransform: 'uppercase',
                   }}

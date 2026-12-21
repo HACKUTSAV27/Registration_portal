@@ -860,32 +860,74 @@
   }
 }
 
-/* ---------------- Light Mode Overrides (Brushed Steel-Slate & Electric Blue HUD) ---------------- */
+/* ---------------- Light Mode Overrides (Authentic Alabaster / Pearl & Crimson HUD) ---------------- */
 html[data-theme='light'] .hu-landing {
   --lp-obsidian: transparent;
-  --lp-surface: rgba(48, 57, 72, 0.88);
-  --lp-surface-strong: rgba(38, 46, 59, 0.94);
-  --lp-crimson: #0ea5e9;
-  --lp-crimson-bright: #38bdf8;
-  --lp-deep-crimson: #0369a1;
-  --lp-cream: #e6edf7;
-  --lp-highlight: #ffffff;
-  --lp-muted: #a7b4c8;
-  --lp-line: rgba(226, 232, 240, 0.22);
-  --lp-line-crimson: rgba(56, 189, 248, 0.52);
+  --lp-surface: rgba(255, 253, 250, 0.9);
+  --lp-surface-strong: rgba(246, 241, 234, 0.96);
+  --lp-crimson: #b5122a;
+  --lp-crimson-bright: #c8102e;
+  --lp-deep-crimson: #7a0c1d;
+  --lp-cream: #2b2529;
+  --lp-highlight: #120f12;
+  --lp-muted: #5f585e;
+  --lp-line: rgba(24, 21, 24, 0.14);
+  --lp-line-crimson: rgba(181, 18, 42, 0.42);
 }
 
 html[data-theme='light'] .hu-landing .hu-lp-header {
-  background: linear-gradient(180deg, rgba(46, 55, 69, 0.92) 0%, rgba(33, 40, 52, 0.88) 100%);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.42);
-  box-shadow: 0 8px 30px rgba(10, 16, 28, 0.45);
+  background: rgba(250, 247, 242, 0.92);
+  border-bottom: 1px solid rgba(181, 18, 42, 0.24);
+  box-shadow: 0 8px 28px rgba(32, 14, 18, 0.08);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-hero-desc {
+  color: #464046;
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-kpi-tile,
+html[data-theme='light'] .hu-landing .hu-lp-schedule-row,
+html[data-theme='light'] .hu-landing .hu-lp-rule-card,
+html[data-theme='light'] .hu-landing .hu-lp-contact-row,
+html[data-theme='light'] .hu-landing .hu-lp-filter-btn {
+  background: rgba(255, 253, 250, 0.88);
+  border-color: rgba(24, 21, 24, 0.14);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-body-copy,
+html[data-theme='light'] .hu-landing .hu-lp-section-sub {
+  color: #4e474d;
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-sync-pill,
+html[data-theme='light'] .hu-landing .hu-lp-eyebrow {
+  background: rgba(255, 253, 250, 0.9);
+  border-color: rgba(181, 18, 42, 0.34);
+  color: #171417;
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-prize-amount.is-first {
+  color: #b5122a;
+  text-shadow: none;
 }
 
 html[data-theme='light'] .hu-landing .hu-lp-nav-link.is-active::after {
-  background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+  background: linear-gradient(90deg, #e11d38, #b5122a);
 }
 
 html[data-theme='light'] .hu-landing .hu-lp-mobile-drawer {
-  background: rgba(36, 44, 57, 0.96);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(250, 247, 242, 0.98);
+  border-bottom: 1px solid rgba(181, 18, 42, 0.24);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-mobile-drawer-grid button {
+  background: rgba(255, 253, 250, 0.95);
+  border-color: rgba(24, 21, 24, 0.15);
+  color: #1f1b1f;
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-venue-badge {
+  background: rgba(255, 253, 250, 0.9);
+  color: #171417;
+  border-color: rgba(181, 18, 42, 0.32);
 }

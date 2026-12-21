@@ -935,32 +935,53 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
 }
 
 html[data-theme='light'] .hu-event-details {
-  --crimson: #0ea5e9;
-  --bright-crimson: #38bdf8;
-  --obsidian: #2a323f;
-  --elevated-obsidian: #333d4c;
-  --cream: #e6edf7;
-  --silver-highlight: #ffffff;
-  --muted: #a7b4c8;
-  --line: rgba(226, 232, 240, 0.22);
-  color: #f1f5f9;
+  --crimson: #b5122a;
+  --bright-crimson: #c8102e;
+  --obsidian: #f3efe9;
+  --elevated-obsidian: #fbf9f6;
+  --cream: #262125;
+  --silver-highlight: #120f12;
+  --muted: #5f585e;
+  --line: rgba(24, 21, 24, 0.14);
+  color: #262125;
+  background: #f3efe9;
 }
 
 html[data-theme='light'] .hu-event-details > .topbar {
-  background: linear-gradient(180deg, rgba(46, 55, 69, 0.94), rgba(33, 40, 52, 0.88));
-  border-bottom-color: rgba(56, 189, 248, 0.42);
+  background: rgba(250, 247, 242, 0.94);
+  border-bottom-color: rgba(181, 18, 42, 0.24);
 }
 
 html[data-theme='light'] .hu-event-details .info-card,
 html[data-theme='light'] .hu-event-details .schedule-panel,
 html[data-theme='light'] .hu-event-details .venue-panel,
 html[data-theme='light'] .hu-event-details .event-contact-card,
-html[data-theme='light'] .hu-event-details .page-event-stamp {
-  background: linear-gradient(155deg, rgba(52, 62, 78, 0.88), rgba(32, 39, 50, 0.92));
-  border-color: rgba(226, 232, 240, 0.24);
+html[data-theme='light'] .hu-event-details .page-event-stamp,
+html[data-theme='light'] .hu-event-details .guideline-row,
+html[data-theme='light'] .hu-event-details .duration-note,
+html[data-theme='light'] .hu-event-details .ed-schedule-row {
+  background: linear-gradient(155deg, rgba(255, 253, 250, 0.94), rgba(245, 239, 231, 0.96));
+  border-color: rgba(24, 21, 24, 0.14);
+  color: #262125;
 }
 
 html[data-theme='light'] .hu-event-details .feature-card {
-  border-color: rgba(56, 189, 248, 0.72);
-  background: linear-gradient(145deg, rgba(22, 62, 92, 0.84), rgba(34, 42, 56, 0.92));
+  border-color: rgba(181, 18, 42, 0.45);
+  background: linear-gradient(145deg, rgba(255, 242, 244, 0.96), rgba(246, 232, 235, 0.96));
+}
+
+html[data-theme='light'] .hu-event-details .nav-link,
+html[data-theme='light'] .hu-event-details p,
+html[data-theme='light'] .hu-event-details .section-intro {
+  color: #4f484e;
+}
+
+html[data-theme='light'] .hu-event-details .nav-link:hover,
+html[data-theme='light'] .hu-event-details .nav-link.active,
+html[data-theme='light'] .hu-event-details h1,
+html[data-theme='light'] .hu-event-details h2,
+html[data-theme='light'] .hu-event-details h3,
+html[data-theme='light'] .hu-event-details strong,
+html[data-theme='light'] .hu-event-details .brand-name {
+  color: #141114;
 }
