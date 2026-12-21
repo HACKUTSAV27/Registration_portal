@@ -92,7 +92,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
                 onClick={() => openDetail(team)}
                 style={{
                   padding: '15px',
-                  background: 'rgba(9,6,8,0.75)',
+                  background: 'var(--hu-well-bg)',
                   border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)',
                   cursor: 'pointer',
                 }}
@@ -162,7 +162,7 @@ export const AdminTeamsView: React.FC<AdminTeamsViewProps> = ({ teams, onUpdateT
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
               {selected.members.map((m) => (
-                <div key={m.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '9px 12px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(153,150,154,0.2)' }}>
+                <div key={m.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '9px 12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(153,150,154,0.2)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <img
                       src={m.avatarUrl}
@@ -304,7 +304,7 @@ export const AdminParticipantsView: React.FC<AdminParticipantsViewProps> = ({
                 justifyContent: 'space-between',
                 gap: '12px',
                 padding: '12px 14px',
-                background: 'rgba(9,6,8,0.74)',
+                background: 'var(--hu-well-bg)',
                 border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)',
                 cursor: 'pointer',
               }}

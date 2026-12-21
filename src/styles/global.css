@@ -257,9 +257,16 @@ a {
 /* Dashboard Hero & Bento Grid */
 .hu-hero-grid {
   display: grid;
-  grid-template-columns: 1fr 1.32fr 0.92fr;
-  gap: 20px;
+  grid-template-columns: minmax(270px, 1fr) minmax(360px, 1.25fr) minmax(260px, 0.92fr);
+  gap: 22px;
   align-items: center;
+}
+
+.hu-hero-grid > *,
+.hu-telemetry-grid > *,
+.hu-two-col > *,
+.hu-three-col > * {
+  min-width: 0;
 }
 
 /* Open, card-free stage so the circular HUD integrates directly into GlobalBackground */
@@ -268,11 +275,12 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 4px;
+  padding: 18px 8px;
   background: transparent;
   border: none;
   box-shadow: none;
   min-height: 440px;
+  overflow: hidden;
 }
 
 /* Transparent black slit-glass backing for selective text readability without obscuring background */
@@ -357,13 +365,13 @@ a {
   gap: 18px;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1399px) {
   :root {
     --hu-sidebar-width: 232px;
   }
 
   .hu-hero-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hu-hero-center {
@@ -936,14 +944,17 @@ html[data-theme='light'] .hu-card strong {
 
 html[data-theme='light'] .hu-card [style*='color: rgb(216, 210, 197)'],
 html[data-theme='light'] .hu-card [style*='color: rgb(243, 239, 232)'],
+html[data-theme='light'] .hu-card [style*='color: rgb(226, 232, 240)'],
+html[data-theme='light'] .hu-card [style*='color: rgba(216, 210, 197'],
 html[data-theme='light'] .hu-card [style*='color: #D8D2C5'],
 html[data-theme='light'] .hu-card [style*='color: #F3EFE8'] {
   color: #1f1b1f !important;
 }
 
 html[data-theme='light'] .hu-card [style*='color: rgb(153, 150, 154)'],
+html[data-theme='light'] .hu-card [style*='color: rgb(203, 196, 184)'],
 html[data-theme='light'] .hu-card [style*='color: #99969A'] {
-  color: #5a5359 !important;
+  color: #544d53 !important;
 }
 
 html[data-theme='light'] .hu-header-bar [style*='color: rgb(216, 210, 197)'],

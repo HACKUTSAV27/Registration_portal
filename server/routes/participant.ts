@@ -8,6 +8,7 @@ import {
   buildPaymentReceiptPdf,
   buildReceiptInputFromRecord,
 } from '../../src/utils/pdfReceipt.js';
+import { calculateTeamFee } from '../../src/utils/teamPricing.js';
 import {
   deleteAvatarObject,
   downloadAvatarObject,
@@ -1392,6 +1393,20 @@ participantRouter.post(
       return;
     }
 
+    const teamMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id,is_leader,invite_status`
+    );
+    const confirmedMemberCount = Math.min(
+      MAX_TEAM_MEMBERS,
+      Math.max(
+        1,
+        teamMembers.filter((m) => m.invite_status === 'accepted' || m.is_leader).length ||
+          team.team_size ||
+          1
+      )
+    );
+    const expectedFeeAmount = calculateTeamFee(confirmedMemberCount);
     const payCode = `PAY-${crypto.randomInt(200, 9999)}`;
 
     await sbInsert('payments', {
@@ -1399,8 +1414,8 @@ participantRouter.post(
       team_id: team.team_id,
       participant_id: user.user_id,
       payer_name: fullNameOf(user).toUpperCase(),
-      member_count: team.team_size || 1,
-      amount: 800,
+      member_count: confirmedMemberCount,
+      amount: expectedFeeAmount,
       currency: 'INR',
       upi_or_transaction_id: ref,
       utr_number: ref,

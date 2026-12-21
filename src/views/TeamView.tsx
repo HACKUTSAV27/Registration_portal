@@ -4,6 +4,8 @@ import { IconClose, IconTeam } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { StatusIndicator } from '../components/StatusIndicator';
+import { SquadOfferMeter } from '../components/SquadOfferMeter';
+import { getTeamFeeBreakdown } from '../utils/teamPricing';
 import { buildDefaultAvatarUrl } from '../utils/avatar';
 
 function getSafeExternalUrl(raw?: string): string | null {
@@ -454,6 +456,11 @@ export const TeamView: React.FC<TeamViewProps> = ({
         icon={<IconTeam size={17} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={`${team.members.length} / ${team.maxMembers} MEMBERS`} tone="active" />}
       >
+        <SquadOfferMeter
+          memberCount={Math.max(1, team.members.length)}
+          style={{ marginBottom: '14px' }}
+        />
+
         <div
           style={{
             display: 'flex',
@@ -463,19 +470,22 @@ export const TeamView: React.FC<TeamViewProps> = ({
             gap: '12px',
             padding: '12px 14px',
             marginBottom: '16px',
-            background: 'rgba(var(--hu-panel-tint-rgb), 0.36)',
+            background: 'var(--hu-panel-active-bg)',
             border: '1px solid rgba(var(--hu-accent-rgb), 0.42)',
           }}
         >
           <div>
             <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-              TEAM JOIN CODE (SHARE WITH UP TO {team.maxMembers} MEMBERS)
+              TEAM JOIN CODE (1 – {team.maxMembers} MEMBERS · FEE: ₹{getTeamFeeBreakdown(Math.max(1, team.members.length)).totalAmount})
             </div>
             <div
               className="hu-metallic-text hu-tabular"
               style={{ fontSize: '1.08rem', fontWeight: 800, letterSpacing: '0.14em', marginTop: '4px' }}
             >
               {team.teamCode}
+            </div>
+            <div style={{ fontSize: '0.62rem', color: getTeamFeeBreakdown(Math.max(1, team.members.length)).isFullTeamDiscount ? 'var(--hu-status-confirmed)' : '#99969A', marginTop: '4px' }}>
+              {getTeamFeeBreakdown(Math.max(1, team.members.length)).summaryText}
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -591,7 +601,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                     flexWrap: 'wrap',
                     gap: '12px',
                     padding: '12px 14px',
-                    background: 'rgba(18, 6, 9, 0.85)',
+                    background: 'var(--hu-well-bg)',
                     border: '1px solid rgba(var(--hu-accent-rgb), 0.45)',
                   }}
                 >

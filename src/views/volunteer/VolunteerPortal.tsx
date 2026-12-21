@@ -354,7 +354,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                       key={ann.id}
                       style={{
                         padding: '9px 11px',
-                        background: 'rgba(10, 6, 8, 0.7)',
+                        background: 'var(--hu-well-bg)',
                         border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.28)',
                       }}
                     >
@@ -396,7 +396,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                   style={{
                     position: 'relative',
                     padding: '11px 14px',
-                    background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.48)' : 'rgba(9, 6, 8, 0.7)',
+                    background: item.progress === 'next' ? 'var(--hu-panel-active-bg)' : 'var(--hu-well-bg)',
                     border: item.progress === 'next' ? '1px solid rgba(var(--hu-accent-rgb), 0.65)' : '1px solid rgba(153, 150, 154, 0.16)',
                   }}
                 >
@@ -617,7 +617,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
                 style={{
                   position: 'relative',
                   padding: '14px 16px',
-                  background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'rgba(9, 6, 8, 0.72)',
+                  background: item.progress === 'next' ? 'var(--hu-panel-active-bg)' : 'var(--hu-well-bg)',
                   border: item.progress === 'next' ? '1px solid rgba(var(--hu-accent-rgb), 0.65)' : '1px solid rgba(153, 150, 154, 0.2)',
                 }}
               >

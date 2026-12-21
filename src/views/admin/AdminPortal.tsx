@@ -345,7 +345,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {activeNav === 'settings' && (
         <AdminEventSettingsView
           eventConfig={data.eventConfig}
-          feePerTeam={data.feePerTeam ?? 800}
+          feePerTeam={data.feePerTeam ?? 500}
           upiId={data.upiId ?? 'hackutsav27@okaxis'}
           organizers={data.organizers ?? []}
           onSave={async (payload) => {

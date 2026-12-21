@@ -54,7 +54,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ schedule, onToggleBo
             style={{
               position: 'relative',
               padding: '15px 18px',
-              background: item.progress === 'next' ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'rgba(9, 6, 8, 0.72)',
+              background: item.progress === 'next' ? 'var(--hu-panel-active-bg)' : 'var(--hu-well-bg)',
               border:
                 item.progress === 'next'
                   ? '1px solid rgba(var(--hu-accent-rgb), 0.65)'

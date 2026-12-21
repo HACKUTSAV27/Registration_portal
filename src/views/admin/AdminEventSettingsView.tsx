@@ -325,7 +325,7 @@ export const AdminEventSettingsView: React.FC<AdminEventSettingsViewProps> = ({
         <div className="hu-two-col" style={{ gap: '14px' }}>
           <div>
             <label style={labelStyle} htmlFor="cfg-fee">
-              Fee Per Team (INR)
+              Base Fee Per Member (INR · 4-Member Bundle: ₹1,600)
             </label>
             <input
               id="cfg-fee"

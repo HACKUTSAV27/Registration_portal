@@ -79,7 +79,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       }}
     >
       {/* Left: Mobile Drawer Button + Brand */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
         <button
           type="button"
           className="hu-mobile-menu-btn"

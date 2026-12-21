@@ -101,7 +101,7 @@ export const AdminScheduleView: React.FC<AdminScheduleViewProps> = ({
       <MetallicCard title="MASTER EVENT SCHEDULE" subtitle={`${schedule.length} TIMELINE EVENTS`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {schedule.map((s) => (
-            <div key={s.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
+            <div key={s.id} style={{ padding: '12px 14px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
                   <div className="hu-tabular" style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
@@ -220,7 +220,7 @@ export const AdminAnnouncementsView: React.FC<AdminAnnouncementsViewProps> = ({
       <MetallicCard title="PUBLISHED ANNOUNCEMENTS" subtitle={`${announcements.length} ACTIVE BROADCASTS`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {announcements.map((a) => (
-            <div key={a.id} style={{ padding: '12px 14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
+            <div key={a.id} style={{ padding: '12px 14px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <StatusIndicator compact label={a.category} tone={a.priority === 'critical' ? 'active' : a.priority === 'update' ? 'pending' : 'confirmed'} />

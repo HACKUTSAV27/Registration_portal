@@ -10,6 +10,7 @@ import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { QRCodeMatrix } from '../components/QRCodeMatrix';
 import { StatusIndicator, type IndicatorTone } from '../components/StatusIndicator';
+import { SquadOfferMeter } from '../components/SquadOfferMeter';
 import { api } from '../services/api';
 import type {
   EventConfig,
@@ -23,6 +24,7 @@ import type {
   TicketInfo,
 } from '../types/dashboard';
 import { buildPaymentReceiptPdf, buildReceiptInputFromRecord } from '../utils/pdfReceipt';
+import { getTeamFeeBreakdown } from '../utils/teamPricing';
 
 export interface PaymentViewProps {
   payment: PaymentInfo;
@@ -154,7 +156,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
 
   const activePayment = serverStatus?.payment ?? payment;
   const activeTeamName = serverStatus?.teamName ?? team?.name ?? 'REGISTERED TEAM';
-  const activeMemberCount = serverStatus?.memberCount ?? team?.members.length ?? 1;
+  const activeMemberCount = serverStatus?.memberCount ?? Math.max(1, team?.members.length ?? 1);
+  const feeBreakdown = useMemo(
+    () => getTeamFeeBreakdown(activeMemberCount),
+    [activeMemberCount]
+  );
 
   const conditionMeta = useMemo(
     () => getConditionMeta(activePayment.registrationStatus, activePayment.status),
@@ -450,6 +456,9 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               <div className="hu-metallic-text hu-tabular" style={{ fontSize: '1.38rem', fontWeight: 800 }}>
                 {activePayment.currency} {activePayment.feePerTeam}/-
               </div>
+              <div style={{ fontSize: '0.62rem', color: feeBreakdown.isFullTeamDiscount ? 'var(--hu-status-confirmed)' : '#99969A', marginTop: '4px', letterSpacing: '0.06em' }}>
+                {feeBreakdown.summaryText}
+              </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
@@ -460,6 +469,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               </div>
             </div>
           </div>
+
+          <SquadOfferMeter
+            memberCount={activeMemberCount}
+            style={{ marginTop: '14px' }}
+          />
         </MetallicCard>
       </div>
 
@@ -485,7 +499,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   key={item.sno}
                   style={{
                     padding: '12px 14px',
-                    background: 'rgba(14, 5, 8, 0.84)',
+                    background: 'var(--hu-well-bg)',
                     border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
                   }}
                 >
@@ -567,7 +581,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   justifyContent: 'space-between',
                   gap: '18px',
                   padding: '14px 16px',
-                  background: 'rgba(10, 6, 8, 0.78)',
+                  background: 'var(--hu-well-bg)',
                   border: '1px solid rgba(153, 150, 154, 0.22)',
                 }}
               >
@@ -650,7 +664,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 <div
                   style={{
                     padding: '12px',
-                    background: 'rgba(10, 6, 8, 0.78)',
+                    background: 'var(--hu-well-bg)',
                     border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
                   }}
                 >
@@ -826,7 +840,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             style={{
               padding: '18px 14px',
               textAlign: 'center',
-              background: 'rgba(10, 6, 8, 0.65)',
+              background: 'var(--hu-well-bg)',
               border: '1px solid rgba(153, 150, 154, 0.18)',
               color: '#D8D2C5',
               fontSize: '0.74rem',
@@ -849,7 +863,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     justifyContent: 'space-between',
                     gap: '12px',
                     padding: '12px 14px',
-                    background: 'rgba(10, 6, 8, 0.74)',
+                    background: 'var(--hu-well-bg)',
                     border:
                       rec.status === 'Verified'
                         ? '1px solid rgba(216, 210, 197, 0.32)'

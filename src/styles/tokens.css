@@ -11,6 +11,7 @@
   --hu-accent-rgb: 225, 29, 56;
   --hu-accent-deep-rgb: 181, 18, 42;
   --hu-panel-tint-rgb: 48, 0, 9;
+  --hu-panel-active-bg: rgba(48, 0, 9, 0.45);
   --hu-well-bg: rgba(9, 6, 8, 0.65);
   --hu-cream-silver: #d8d2c5;
   --hu-silver-highlight: #f3efe8;
@@ -71,6 +72,7 @@ html[data-theme='light'] {
   --hu-accent-rgb: 200, 16, 46;
   --hu-accent-deep-rgb: 181, 18, 42;
   --hu-panel-tint-rgb: 181, 18, 42;
+  --hu-panel-active-bg: rgba(181, 18, 42, 0.08);
   --hu-well-bg: #ffffff;
   --hu-cream-silver: #262125;
   --hu-silver-highlight: #120f12;

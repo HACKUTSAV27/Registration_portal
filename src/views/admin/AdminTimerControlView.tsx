@@ -240,7 +240,7 @@ export const AdminTimerControlView: React.FC<AdminTimerControlViewProps> = ({
                 justifyContent: 'space-between',
                 gap: '10px',
                 padding: '10px 12px',
-                background: 'rgba(9,6,8,0.7)',
+                background: 'var(--hu-well-bg)',
                 border: '1px solid rgba(153,150,154,0.16)',
                 fontSize: '0.7rem',
               }}

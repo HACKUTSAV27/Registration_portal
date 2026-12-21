@@ -28,7 +28,7 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
         <div
           style={{
             padding: '16px',
-            background: 'rgba(var(--hu-panel-tint-rgb),0.45)',
+            background: 'var(--hu-panel-active-bg)',
             border: '1px solid rgba(var(--hu-accent-rgb),0.45)',
             color: '#D8D2C5',
             fontSize: '0.84rem',
@@ -102,13 +102,13 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div className="hu-two-col">
-            <div style={{ padding: '12px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.35)' }}>
+            <div style={{ padding: '12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.35)' }}>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>PARTICIPANT ID</div>
               <div className="hu-metallic-text hu-tabular" style={{ fontSize: '1rem', fontWeight: 800, marginTop: '4px' }}>
                 {ticket.participantId}
               </div>
             </div>
-            <div style={{ padding: '12px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.35)' }}>
+            <div style={{ padding: '12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.35)' }}>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>GATE PASS PIN</div>
               <div className="hu-metallic-text hu-tabular" style={{ fontSize: '1rem', fontWeight: 800, marginTop: '4px' }}>
                 {ticket.gatePassPin}
@@ -117,13 +117,13 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
           </div>
 
           <div className="hu-two-col">
-            <div style={{ padding: '12px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(153,150,154,0.2)' }}>
+            <div style={{ padding: '12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(153,150,154,0.2)' }}>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>HOLDER</div>
               <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#D8D2C5', marginTop: '4px' }}>
                 {participant.name}
               </div>
             </div>
-            <div style={{ padding: '12px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(153,150,154,0.2)' }}>
+            <div style={{ padding: '12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(153,150,154,0.2)' }}>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>ASSIGNED TEAM</div>
               <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#D8D2C5', marginTop: '4px' }}>
                 {team.name}
@@ -131,7 +131,7 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
             </div>
           </div>
 
-          <div style={{ padding: '12px', background: 'rgba(var(--hu-panel-tint-rgb),0.45)', border: '1px solid rgba(var(--hu-accent-rgb),0.45)' }}>
+          <div style={{ padding: '12px', background: 'var(--hu-panel-active-bg)', border: '1px solid rgba(var(--hu-accent-rgb),0.45)' }}>
             <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>ALLOCATED BAY & EVENT DATE</div>
             <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#D8D2C5', marginTop: '4px' }}>
               {ticket.seatZone} // 19 FEBRUARY 2027 (08:00 AM CHECK-IN)

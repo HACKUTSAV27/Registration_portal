@@ -25,7 +25,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     <MetallicCard featured title="PARTICIPANT REQUESTS" subtitle={`${requests.length} LOGGED REQUESTS`} icon={<IconRequests size={17} color="var(--hu-crimson-bright)" />}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {requests.map((r) => (
-          <div key={r.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.74)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)' }}>
+          <div key={r.id} style={{ padding: '14px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.34)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <span className="hu-tabular" style={{ fontSize: '0.64rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                 {r.id} // {r.category.toUpperCase()} · {r.participantName} ({r.participantId}) — {r.teamName}
@@ -52,7 +52,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             <p style={{ margin: '8px 0 4px', fontSize: '0.76rem', color: '#D8D2C5' }}>{r.message}</p>
             <div style={{ fontSize: '0.6rem', color: '#99969A' }}>SUBMITTED: {r.submittedAt}</div>
             {r.adminNote && (
-              <div style={{ marginTop: '6px', padding: '7px 10px', background: 'rgba(var(--hu-panel-tint-rgb),0.45)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
+              <div style={{ marginTop: '6px', padding: '7px 10px', background: 'var(--hu-panel-active-bg)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
                 <strong>ADMIN NOTE:</strong> {r.adminNote}
               </div>
             )}
@@ -115,7 +115,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
             key={m.id}
             style={{
               padding: '14px',
-              background: m.read ? 'rgba(9,6,8,0.74)' : 'rgba(var(--hu-panel-tint-rgb),0.45)',
+              background: m.read ? 'var(--hu-well-bg)' : 'var(--hu-panel-active-bg)',
               border: m.read ? '1px solid rgba(153,150,154,0.2)' : '1px solid rgba(var(--hu-accent-rgb),0.62)',
             }}
           >
@@ -155,7 +155,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
             <div style={{ fontSize: '0.6rem', color: '#99969A' }}>RECEIVED: {m.createdAt}</div>
 
             {m.reply && (
-              <div style={{ marginTop: '8px', padding: '8px 10px', background: 'rgba(var(--hu-panel-tint-rgb),0.45)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
+              <div style={{ marginTop: '8px', padding: '8px 10px', background: 'var(--hu-panel-active-bg)', borderLeft: '2px solid var(--hu-crimson-bright)', fontSize: '0.68rem', color: '#D8D2C5' }}>
                 <strong>REPLY SENT:</strong> {m.reply}
               </div>
             )}

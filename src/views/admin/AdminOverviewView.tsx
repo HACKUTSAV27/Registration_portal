@@ -134,7 +134,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {schedule.slice(0, 4).map((s) => (
-                <div key={s.id} style={{ padding: '10px', background: 'rgba(9,6,8,0.72)', border: '1px solid rgba(153,150,154,0.16)' }}>
+                <div key={s.id} style={{ padding: '10px', background: 'var(--hu-well-bg)', border: '1px solid rgba(153,150,154,0.16)' }}>
                   <div className="hu-tabular" style={{ fontSize: '0.6rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>
                     {s.day} // {s.time}
                   </div>
@@ -160,7 +160,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {requests.slice(0, 4).map((r) => (
-                <div key={r.id} style={{ padding: '10px', background: 'rgba(9,6,8,0.72)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.28)' }}>
+                <div key={r.id} style={{ padding: '10px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.28)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700 }}>{r.teamName}</span>
                     <StatusIndicator compact label={r.status} tone={r.status === 'Resolved' ? 'confirmed' : r.status === 'Rejected' ? 'rejected' : 'pending'} />
@@ -190,7 +190,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                   key={m.id}
                   style={{
                     padding: '10px',
-                    background: m.read ? 'rgba(9,6,8,0.72)' : 'rgba(var(--hu-panel-tint-rgb),0.45)',
+                    background: m.read ? 'var(--hu-well-bg)' : 'var(--hu-panel-active-bg)',
                     border: m.read ? '1px solid rgba(153,150,154,0.16)' : '1px solid rgba(var(--hu-accent-rgb),0.55)',
                   }}
                 >

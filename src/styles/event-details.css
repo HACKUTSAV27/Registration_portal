@@ -565,7 +565,7 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 20px;
   height: 100%;
 }
 .nav-link {
@@ -574,8 +574,14 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
   background: none;
   border: 0;
   font-size: 12px;
+  white-space: nowrap;
   transition: color .12s ease;
   padding: 10px 0;
+}
+@media (max-width: 1080px) {
+  .desktop-nav {
+    display: none !important;
+  }
 }
 .nav-link:hover,
 .nav-link.active { color: #fff; }

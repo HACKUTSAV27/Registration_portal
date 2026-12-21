@@ -486,7 +486,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
           <div
             style={{
               padding: '10px 12px',
-              background: 'rgba(10, 6, 8, 0.72)',
+              background: 'var(--hu-well-bg)',
               border: acceptedTerms
                 ? '1px solid rgba(216, 210, 197, 0.36)'
                 : '1px solid rgba(153, 150, 154, 0.22)',

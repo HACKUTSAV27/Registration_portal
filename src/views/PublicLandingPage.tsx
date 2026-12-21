@@ -97,8 +97,8 @@ const THEMES = [
 const GUIDELINES = [
   {
     no: '01',
-    title: 'Team Size (2–4 Members)',
-    body: 'Form or join a squad of 2 to 4 builders inside the portal using invite codes with team-lead approval.',
+    title: 'Team Size (1–4 Members)',
+    body: 'Register solo or form/join a squad of up to 4 builders using invite codes with team-lead approval. Entry is ₹500/member or ₹1,600 for a full team of 4.',
   },
   {
     no: '02',
@@ -314,12 +314,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
     aboutPageConfig.prizes.second.amount +
     aboutPageConfig.prizes.third.amount;
 
-  const feeText =
-    typeof homeData?.feePerTeam === 'number'
-      ? homeData.feePerTeam === 0
-        ? 'FREE ENTRY'
-        : `₹${homeData.feePerTeam} / TEAM`
-      : '₹800 / TEAM';
+  const feeText = '₹500 / MEMBER';
 
   const venueLabel =
     eventConfig?.venue ||
@@ -484,11 +479,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   </div>
                   <div className="hu-lp-kpi-tile">
                     <div className="hu-lp-kpi-label">SQUAD LIMIT</div>
-                    <div className="hu-lp-kpi-value">2 – 4 MEMBERS</div>
+                    <div className="hu-lp-kpi-value">1 – 4 MEMBERS</div>
                   </div>
                   <div className="hu-lp-kpi-tile">
-                    <div className="hu-lp-kpi-label">TEAM ENTRY</div>
+                    <div className="hu-lp-kpi-label">ENTRY FEE</div>
                     <div className="hu-lp-kpi-value">{feeText}</div>
+                    <div style={{ fontSize: '0.62rem', color: 'var(--lp-crimson-bright)', marginTop: '3px', fontWeight: 700 }}>
+                      TEAM OF 4: ₹1,600
+                    </div>
                   </div>
                   <div className="hu-lp-kpi-tile">
                     <div className="hu-lp-kpi-label">ACCESS PASS</div>
@@ -515,6 +513,68 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     : 'PORTAL CLOCK // SERVER SYNCED (IST)'}
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Registration Pricing Tier Strip (1–4 Members + Full-Squad Offer) */}
+        <section id="pricing" className="hu-lp-section hu-lp-pricing-section">
+          <div className="hu-lp-container">
+            <div className="hu-lp-section-head">
+              <div>
+                <span className="hu-lp-section-kicker">ENTRY FEE // SQUAD OFFER</span>
+                <h2 className="hu-lp-section-title">
+                  BUILD SOLO OR <em>SAVE ₹400</em>
+                </h2>
+              </div>
+              <p className="hu-lp-section-sub">
+                Register solo or bring up to 4 builders. Full squads of 4 automatically unlock the
+                discounted <strong>₹1,600 bundle</strong> — just <strong>₹400 per member</strong>.
+              </p>
+            </div>
+
+            <div className="hu-lp-pricing-grid">
+              {[
+                { size: '01', name: 'SOLO', members: '1 MEMBER', fee: '₹500', perHead: '₹500 / MEMBER', featured: false },
+                { size: '02', name: 'DUO', members: '2 MEMBERS', fee: '₹1,000', perHead: '₹500 / MEMBER', featured: false },
+                { size: '03', name: 'TRIO', members: '3 MEMBERS', fee: '₹1,500', perHead: '₹500 / MEMBER', featured: false },
+                { size: '04', name: 'FULL SQUAD', members: '4 MEMBERS', fee: '₹1,600', strike: '₹2,000', perHead: '₹400 / MEMBER', featured: true },
+              ].map((tier) => (
+                <MetallicCard
+                  key={tier.size}
+                  featured={tier.featured}
+                  interactive
+                  className={tier.featured ? 'hu-lp-tier-card is-featured' : 'hu-lp-tier-card'}
+                >
+                  {tier.featured && (
+                    <div className="hu-lp-tier-badge">BEST VALUE · SAVE ₹400</div>
+                  )}
+                  <div className="hu-lp-pillar-meta">
+                    <span>TIER {tier.size}</span>
+                    <span>{tier.members}</span>
+                  </div>
+                  <h3 className="hu-lp-pillar-title">{tier.name}</h3>
+                  <div className="hu-lp-tier-price-row">
+                    {tier.strike && <span className="hu-lp-tier-strike">{tier.strike}</span>}
+                    <span className={`hu-lp-tier-price ${tier.featured ? 'is-featured' : ''}`}>
+                      {tier.fee}
+                    </span>
+                  </div>
+                  <div className="hu-lp-kpi-label" style={{ marginTop: '6px' }}>
+                    {tier.perHead}
+                  </div>
+                  {tier.featured && (
+                    <MetallicButton
+                      size="sm"
+                      variant="primary"
+                      style={{ width: '100%', marginTop: '14px', justifyContent: 'center' }}
+                      onClick={primaryAction}
+                    >
+                      CLAIM ₹1,600 BUNDLE →
+                    </MetallicButton>
+                  )}
+                </MetallicCard>
+              ))}
             </div>
           </div>
         </section>

@@ -88,7 +88,7 @@ export const AdminPaymentsView: React.FC<AdminPaymentsViewProps> = ({
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {filtered.map((p) => (
-            <div key={p.id} style={{ padding: '14px', background: 'rgba(9,6,8,0.75)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
+            <div key={p.id} style={{ padding: '14px', background: 'var(--hu-well-bg)', border: '1px solid rgba(var(--hu-accent-deep-rgb),0.3)' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '10px', alignItems: 'center' }}>
                 <div>
                   <div className="hu-tabular" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#D8D2C5' }}>
@@ -169,7 +169,7 @@ export const AdminPaymentsView: React.FC<AdminPaymentsViewProps> = ({
       <MetallicCard title="PAYMENT AUDIT LOG" subtitle="IMMUTABLE RECONCILIATION TRAIL">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {auditLog.map((a) => (
-            <div key={a.id} style={{ padding: '9px 12px', background: 'rgba(9,6,8,0.7)', border: '1px solid rgba(153,150,154,0.16)', fontSize: '0.68rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div key={a.id} style={{ padding: '9px 12px', background: 'var(--hu-well-bg)', border: '1px solid rgba(153,150,154,0.16)', fontSize: '0.68rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <div>
                 <strong style={{ color: 'var(--hu-crimson-bright)' }}>{a.paymentId}</strong>: {a.previousStatus} →{' '}
                 <strong style={{ color: '#D8D2C5' }}>{a.newStatus}</strong> — {a.evidenceNote}

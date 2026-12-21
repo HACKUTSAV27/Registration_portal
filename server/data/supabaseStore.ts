@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { calculateTeamFee } from '../../src/utils/teamPricing.js';
 import type {
   AdminDashboardPayload,
   AdminOverviewStats,
@@ -851,7 +852,7 @@ async function runBootstrap(): Promise<void> {
         prize_highlight: '24 HRS - 50,000/-',
         venue: 'Main Innovation Arena, Tech Campus Block-A',
         upi_id: 'hackutsav27@okaxis',
-        fee_per_team: 800,
+        fee_per_team: 500,
         organizers: DEFAULT_ORGANIZERS,
       },
       { upsert: true, onConflict: 'id' }
@@ -1344,10 +1345,13 @@ export async function buildParticipantDashboardPayload(
     };
   }
 
+  const activeTeamSize = teamRow ? Math.max(1, confirmedTeamMembers.length) : 1;
+  const dynamicTeamFee = calculateTeamFee(activeTeamSize);
+
   const paymentInfo: PaymentInfo = {
     status: participantPayStatus,
     registrationStatus: teamRow?.registration_status || 'Pending',
-    feePerTeam: cfgData.feePerTeam,
+    feePerTeam: dynamicTeamFee,
     currency: latestPay?.currency || 'INR',
     lastUpdated: latestPay?.payment_date || user.created_at,
     transactionRef: latestPay?.utr_number || 'AWAITING PAYMENT',

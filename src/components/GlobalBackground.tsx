@@ -453,49 +453,41 @@ export const GlobalBackground: React.FC = () => {
           drawEnergyRibbon(elapsed, 0.78, height * 0.045, 5.0, 0.52, 4.7, 0.28, 1.1, false);
         }
 
-        // 5. Subtle Glowing Particles
-        for (const p of particles) {
-          p.x += p.vx * rawDt * motionScale + Math.sin(elapsed * 0.9 + p.phase) * 0.00018 * motionScale;
-          p.y += p.vy * rawDt * motionScale;
+        // 5. Subtle Glowing Particles (Dark Mode only — keeps Light Mode crisp and dust-free)
+        if (!lightMode) {
+          for (const p of particles) {
+            p.x += p.vx * rawDt * motionScale + Math.sin(elapsed * 0.9 + p.phase) * 0.00018 * motionScale;
+            p.y += p.vy * rawDt * motionScale;
 
-          if (p.y < -0.04) {
-            p.y = 1.04;
-            p.x = Math.random();
-          }
-          if (p.x < -0.04) p.x = 1.04;
-          if (p.x > 1.04) p.x = -0.04;
-
-          const px = p.x * width + currentPx * p.depth;
-          const py = p.y * height + currentPy * p.depth;
-          const pulse = 0.55 + 0.45 * Math.sin(elapsed * 1.6 + p.phase);
-          const finalAlpha = p.alpha * pulse;
-
-          const glowRadius = p.size * 5.2;
-          const pGrad = ctx.createRadialGradient(px, py, 0, px, py, glowRadius);
-          if (lightMode) {
-            if (p.isSilver) {
-              pGrad.addColorStop(0, `rgba(92, 82, 88, ${finalAlpha * 0.42})`);
-              pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.22})`);
-              pGrad.addColorStop(1, 'rgba(243, 239, 233, 0)');
-            } else {
-              pGrad.addColorStop(0, `rgba(200, 16, 46, ${finalAlpha * 0.52})`);
-              pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.2})`);
-              pGrad.addColorStop(1, 'rgba(243, 239, 233, 0)');
+            if (p.y < -0.04) {
+              p.y = 1.04;
+              p.x = Math.random();
             }
-          } else if (p.isSilver) {
-            pGrad.addColorStop(0, `rgba(216, 210, 197, ${finalAlpha})`);
-            pGrad.addColorStop(0.35, `rgba(181, 18, 42, ${finalAlpha * 0.45})`);
-            pGrad.addColorStop(1, 'rgba(5, 5, 6, 0)');
-          } else {
-            pGrad.addColorStop(0, `rgba(225, 29, 56, ${finalAlpha})`);
-            pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.35})`);
-            pGrad.addColorStop(1, 'rgba(5, 5, 6, 0)');
-          }
+            if (p.x < -0.04) p.x = 1.04;
+            if (p.x > 1.04) p.x = -0.04;
 
-          ctx.fillStyle = pGrad;
-          ctx.beginPath();
-          ctx.arc(px, py, glowRadius, 0, Math.PI * 2);
-          ctx.fill();
+            const px = p.x * width + currentPx * p.depth;
+            const py = p.y * height + currentPy * p.depth;
+            const pulse = 0.55 + 0.45 * Math.sin(elapsed * 1.6 + p.phase);
+            const finalAlpha = p.alpha * pulse;
+
+            const glowRadius = p.size * 5.2;
+            const pGrad = ctx.createRadialGradient(px, py, 0, px, py, glowRadius);
+            if (p.isSilver) {
+              pGrad.addColorStop(0, `rgba(216, 210, 197, ${finalAlpha})`);
+              pGrad.addColorStop(0.35, `rgba(181, 18, 42, ${finalAlpha * 0.45})`);
+              pGrad.addColorStop(1, 'rgba(5, 5, 6, 0)');
+            } else {
+              pGrad.addColorStop(0, `rgba(225, 29, 56, ${finalAlpha})`);
+              pGrad.addColorStop(0.45, `rgba(181, 18, 42, ${finalAlpha * 0.35})`);
+              pGrad.addColorStop(1, 'rgba(5, 5, 6, 0)');
+            }
+
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(px, py, glowRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
 
         // 6. Subtle Edge Vignette for crisp foreground contrast
@@ -508,7 +500,7 @@ export const GlobalBackground: React.FC = () => {
           maxDim * 0.82
         );
         vignette.addColorStop(0, 'rgba(5, 5, 6, 0)');
-        vignette.addColorStop(1, lightMode ? 'rgba(62, 34, 40, 0.08)' : 'rgba(5, 5, 6, 0.62)');
+        vignette.addColorStop(1, lightMode ? 'rgba(62, 34, 40, 0.04)' : 'rgba(5, 5, 6, 0.62)');
         ctx.fillStyle = vignette;
         ctx.fillRect(0, 0, width, height);
       }

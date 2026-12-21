@@ -176,7 +176,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
                     key={t.id}
                     style={{
                       padding: '12px 14px',
-                      background: 'rgba(10, 6, 8, 0.72)',
+                      background: 'var(--hu-well-bg)',
                       border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.3)',
                     }}
                   >
@@ -201,7 +201,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
                         style={{
                           marginTop: '8px',
                           padding: '8px 10px',
-                          background: 'rgba(var(--hu-panel-tint-rgb), 0.45)',
+                          background: 'var(--hu-panel-active-bg)',
                           borderLeft: '2px solid var(--hu-crimson-bright)',
                           fontSize: '0.68rem',
                           color: '#D8D2C5',
@@ -217,7 +217,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
                     key={r.id}
                     style={{
                       padding: '12px 14px',
-                      background: 'rgba(10, 6, 8, 0.72)',
+                      background: 'var(--hu-well-bg)',
                       border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.3)',
                     }}
                   >
@@ -243,7 +243,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
                         style={{
                           marginTop: '8px',
                           padding: '7px 10px',
-                          background: 'rgba(var(--hu-panel-tint-rgb), 0.45)',
+                          background: 'var(--hu-panel-active-bg)',
                           borderLeft: '2px solid var(--hu-crimson-bright)',
                           fontSize: '0.66rem',
                           color: '#D8D2C5',

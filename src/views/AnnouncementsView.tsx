@@ -40,7 +40,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
             key={ann.id}
             style={{
               padding: '16px 18px',
-              background: ann.read ? 'rgba(9, 6, 8, 0.7)' : 'rgba(var(--hu-panel-tint-rgb), 0.48)',
+              background: ann.read ? 'var(--hu-well-bg)' : 'var(--hu-panel-active-bg)',
               border: ann.read
                 ? '1px solid rgba(153, 150, 154, 0.2)'
                 : '1px solid rgba(var(--hu-accent-rgb), 0.65)',

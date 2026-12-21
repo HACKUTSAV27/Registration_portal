@@ -7,10 +7,17 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-21
+- **Dynamic Team Size (1–4) & Tiered Registration Fee Logic**:
+  - Added shared pricing module `src/utils/teamPricing.ts` (`1`: `₹500`, `2`: `₹1,000`, `3`: `₹1,500`, `4`: `₹1,600` full-team bundle saving `₹400`).
+  - Replaced hardcoded `amount: 800` in `POST /api/payment/submit` (`server/routes/participant.ts`) and static `cfgData.feePerTeam` in `buildParticipantDashboardPayload` (`server/data/supabaseStore.ts`) with authoritative `calculateTeamFee(confirmedMemberCount)`.
+  - Updated fee displays and team-size copy (`1–4 members`) across `PublicLandingPage.tsx`, `PaymentView.tsx`, `TeamView.tsx`, `AdminEventSettingsView.tsx`, and `AdminPortal.tsx`.
+  - Added featured 4-card **Entry Fee / Squad Offer** pricing strip (`#pricing` on `PublicLandingPage.tsx` & `landing.css`) highlighting `FULL SQUAD (4): ₹1,600 (SAVE ₹400)` and reusable 4-slot `<SquadOfferMeter />` (`src/components/SquadOfferMeter.tsx`) inside `TeamView.tsx` and `PaymentView.tsx`.
+  - Added `supabase/migrations/006_team_fee_tier_default.sql` and updated Supabase `event_config.fee_per_team` to `500`.
 - **Authentic Light Mode Overhaul (Synced with Dark Mode Brand)**:
   - Kept Dark Mode (`#050506` Obsidian / Crimson / Metallic Cream Silver) untouched.
   - Replaced the mismatched dark-slate/electric-blue `data-theme="light"` overrides across `tokens.css`, `global.css`, `landing.css`, `event-details.css`, `team-ticket.css`, `tickets.css`, `GlobalBackground.tsx`, `AnimatedMotionCircle.tsx`, `MetallicCard.tsx`, `DashboardHeader.tsx`, `DashboardSidebar.tsx`, `NotificationPanel.tsx`, and `DashboardOverview.tsx` with an authentic **Warm Alabaster / Metallic Pearl + Brand Crimson** light theme (`#f3efe9` base, `#fffdfa` cards, `#171417` gunmetal ink, and matching `#b5122a` / `#c8102e` crimson accents).
-  - Wired `EventDetailsPage.tsx` to use the unified theme-aware `GlobalBackground` so standalone `/about` adapts cleanly in both modes.
+  - Wired `EventDetailsPage.tsx` to use the unified theme-aware `GlobalBackground` so standalone `/about` adapts cleanly in both modes, disabled blurred background ember particles in Light Mode, and replaced `48` hardcoded dark inner info-box / panel-tint inline backgrounds across `15` view files with `--hu-well-bg` and `--hu-panel-active-bg` so zero black boxes appear in Light Mode.
+  - Fixed desktop layout overlaps across `.hu-hero-grid` (stacked center clock below `1400px` with `overflow: hidden` stage containment), `.hu-lp-header` (raised compact drawer breakpoint to `1180px` + hero containment), `EventDetailsPage` `.desktop-nav` (`20px` gap, hidden below `1080px`), and `DashboardHeader` flex overflow safety.
 - **Mobile-Responsive Interface Upgrade (Phones & Tablets, Dark & Light Modes)**:
   - Added `viewport-fit=cover` in `index.html` and safe-area inset handling across frozen headers, drawers, and bottom navigation.
   - Added a fixed **Mobile Bottom Quick Navigation Bar** (`.hu-mobile-bottom-nav` in `DashboardLayout.tsx` & `src/styles/global.css`) for `<= 767px` viewports across Participant, Volunteer, and Admin portals (top 4 views + `More` drawer trigger, badge counts, Dark/Light HUD theme support, hidden on print).

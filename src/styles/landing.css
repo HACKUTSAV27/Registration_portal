@@ -212,6 +212,7 @@
 
 .hu-landing .hu-lp-hero {
   padding: 54px 0 44px;
+  overflow: hidden;
 }
 
 .hu-landing .hu-lp-hero-grid {
@@ -335,6 +336,7 @@
 .hu-landing .hu-lp-hud-circle-wrap {
   width: 100%;
   max-width: 390px;
+  padding: 14px;
 }
 
 .hu-landing .hu-lp-sync-pill {
@@ -405,6 +407,56 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+}
+
+.hu-landing .hu-lp-pricing-section {
+  padding-top: 52px;
+  padding-bottom: 52px;
+}
+
+.hu-landing .hu-lp-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.hu-landing .hu-lp-tier-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 4px 9px;
+  background: var(--lp-crimson);
+  color: #ffffff;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.hu-landing .hu-lp-tier-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hu-landing .hu-lp-tier-strike {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--lp-muted);
+  text-decoration: line-through;
+}
+
+.hu-landing .hu-lp-tier-price {
+  font-family: 'Orbitron', sans-serif;
+  font-size: clamp(1.45rem, 2.2vw, 1.9rem);
+  font-weight: 900;
+  color: var(--lp-highlight);
+}
+
+.hu-landing .hu-lp-tier-price.is-featured {
+  color: var(--lp-crimson-bright);
 }
 
 .hu-landing .hu-lp-grid-2 {
@@ -677,7 +729,7 @@
 
 /* ---------------- Responsive ---------------- */
 
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .hu-landing .hu-lp-nav {
     display: none;
   }
@@ -697,6 +749,10 @@
   }
 
   .hu-landing .hu-lp-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hu-landing .hu-lp-pricing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -807,7 +863,8 @@
 
   .hu-landing .hu-lp-grid-3,
   .hu-landing .hu-lp-grid-2,
-  .hu-landing .hu-lp-milestones {
+  .hu-landing .hu-lp-milestones,
+  .hu-landing .hu-lp-pricing-grid {
     grid-template-columns: 1fr;
     gap: 12px;
   }

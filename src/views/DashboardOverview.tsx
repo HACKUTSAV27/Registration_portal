@@ -422,7 +422,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <div
                   style={{
                     padding: '8px 10px',
-                    background: 'rgba(var(--hu-panel-tint-rgb), 0.4)',
+                    background: 'var(--hu-panel-active-bg)',
                     border: '1px solid rgba(var(--hu-accent-rgb), 0.4)',
                     fontSize: '0.64rem',
                     color: '#D8D2C5',
@@ -493,7 +493,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <div
                   style={{
                     padding: '12px',
-                    background: 'rgba(var(--hu-panel-tint-rgb), 0.35)',
+                    background: 'var(--hu-panel-active-bg)',
                     border: '1px solid rgba(var(--hu-accent-rgb), 0.35)',
                     fontSize: '0.72rem',
                     color: '#D8D2C5',
@@ -531,7 +531,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     justifyContent: 'space-between',
                     gap: '10px',
                     padding: '7px 9px',
-                    background: 'rgba(10, 6, 8, 0.72)',
+                    background: 'var(--hu-well-bg)',
                     border: '1px solid rgba(153, 150, 154, 0.16)',
                   }}
                 >
@@ -632,7 +632,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     style={{
                       position: 'relative',
                       padding: '10px 14px',
-                      background: isNext ? 'rgba(var(--hu-panel-tint-rgb), 0.5)' : 'var(--hu-well-bg)',
+                      background: isNext ? 'var(--hu-panel-active-bg)' : 'var(--hu-well-bg)',
                       border: isNext
                         ? '1px solid rgba(var(--hu-accent-rgb), 0.65)'
                         : '1px solid rgba(153, 150, 154, 0.16)',
@@ -724,7 +724,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   onClick={() => !ann.read && onMarkAnnouncementRead(ann.id)}
                   style={{
                     padding: '12px 13px',
-                    background: ann.read ? 'var(--hu-well-bg)' : 'rgba(var(--hu-panel-tint-rgb), 0.45)',
+                    background: ann.read ? 'var(--hu-well-bg)' : 'var(--hu-panel-active-bg)',
                     border: ann.read
                       ? '1px solid rgba(153, 150, 154, 0.18)'
                       : '1px solid rgba(var(--hu-accent-rgb), 0.58)',
