@@ -7,6 +7,11 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-21
+- **Official Brand Logo & Cinematic Animated Loading Screen**:
+  - Copied `logo1.jpeg` (`public/brand/logo-light.jpeg`), `logo2.jpeg` (`public/brand/logo-dark.jpeg`), and `loading animation.mp4` (`public/brand/loading-animation.mp4`) into `public/brand/` and updated `index.html` favicons.
+  - Upgraded `<HackUtsavLogo />` (`src/components/HudIcons.tsx`) to render the official theme-matched logo seamlessly (`multiply` on Light Mode, `screen` on Dark Mode, cropped to hide the corner mark) across all portals including `EventDetailsPage.tsx`.
+  - Built `<LoadingScreen />` (`src/components/LoadingScreen.tsx` + `.hu-loader-*` styles in `src/styles/global.css`) featuring the looping official gear/atom animation inside an orbiting crimson HUD ring, progress scanline, graceful static logo fallback, and optional skip button.
+  - Wired `<LoadingScreen />` across the once-per-session intro splash and auth/session checks in `src/App.tsx`, `src/views/admin/AdminPortal.tsx`, and `src/views/volunteer/VolunteerPortal.tsx`.
 - **Dynamic Team Size (1–4) & Tiered Registration Fee Logic**:
   - Added shared pricing module `src/utils/teamPricing.ts` (`1`: `₹500`, `2`: `₹1,000`, `3`: `₹1,500`, `4`: `₹1,600` full-team bundle saving `₹400`).
   - Replaced hardcoded `amount: 800` in `POST /api/payment/submit` (`server/routes/participant.ts`) and static `cfgData.feePerTeam` in `buildParticipantDashboardPayload` (`server/data/supabaseStore.ts`) with authoritative `calculateTeamFee(confirmedMemberCount)`.

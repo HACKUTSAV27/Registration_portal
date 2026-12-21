@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GlobalBackground } from '../components/GlobalBackground';
+import { HackUtsavLogo } from '../components/HudIcons';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { api, type PublicHomePayload } from '../services/api';
 import '../styles/event-details.css';
@@ -152,7 +153,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
             }
           }}
         >
-          <span className="brand-mark">H<span>+</span></span>
+          <HackUtsavLogo size={32} />
           <span className="brand-name">HACKUTSAV<span>'27</span></span>
         </a>
         <nav className="desktop-nav" aria-label="Main navigation" ref={navRef}>
@@ -474,7 +475,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
       </section>
 
       <footer className="footer">
-        <div className="footer-top"><a className="brand" href="#top"><span className="brand-mark">H<span>+</span></span><span className="brand-name">HACKUTSAV<span>'27</span></span></a><p>IDEAS INTO IMPACT.<br />BUILD THE NEXT ERA.</p><button className="back-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} type="button">BACK TO TOP ↑</button></div>
+        <div className="footer-top"><a className="brand" href="#top"><HackUtsavLogo size={32} /><span className="brand-name">HACKUTSAV<span>'27</span></span></a><p>IDEAS INTO IMPACT.<br />BUILD THE NEXT ERA.</p><button className="back-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} type="button">BACK TO TOP ↑</button></div>
         <div className="footer-bottom"><span>© 2027 HACKUTSAV. EVENT DETAILS.</span><span>DESIGNED FOR THE NEXT ERA <b>✳</b></span></div>
       </footer>
     </main>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from './components/DashboardLayout';
 import { GlobalBackground } from './components/GlobalBackground';
-import { HackUtsavLogo } from './components/HudIcons';
+import { LoadingScreen } from './components/LoadingScreen';
 import { MetallicButton } from './components/MetallicButton';
 import { MetallicCard } from './components/MetallicCard';
 import { api, type RegisterParticipantPayload } from './services/api';
@@ -49,6 +49,45 @@ export const App: React.FC = () => {
   const [gatewayAccount, setGatewayAccount] = useState<GatewayAccountInfo | null>(null);
   const [gatewayRole, setGatewayRole] = useState<UserRole | null>(null);
   const [landingOnly, setLandingOnly] = useState(false);
+
+  // Brief branded intro splash once per browser session (instant tap/click skip)
+  const [introSplashVisible, setIntroSplashVisible] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem('hu_intro_seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [introSplashFading, setIntroSplashFading] = useState(false);
+
+  useEffect(() => {
+    if (!introSplashVisible) return;
+    const fadeTimer = window.setTimeout(() => setIntroSplashFading(true), 2200);
+    const hideTimer = window.setTimeout(() => {
+      setIntroSplashVisible(false);
+      try {
+        window.sessionStorage.setItem('hu_intro_seen', '1');
+      } catch {
+        // ignore storage restrictions
+      }
+    }, 2650);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [introSplashVisible]);
+
+  const dismissIntroSplash = () => {
+    setIntroSplashFading(true);
+    window.setTimeout(() => {
+      setIntroSplashVisible(false);
+      try {
+        window.sessionStorage.setItem('hu_intro_seen', '1');
+      } catch {
+        // ignore
+      }
+    }, 320);
+  };
 
   const defaultRouteForRole = (
     role: UserRole | null | undefined,
@@ -261,13 +300,23 @@ export const App: React.FC = () => {
 
   if (isPublicLandingRoute) {
     return (
-      <PublicLandingPage
-        authenticated={gatewayAuthenticated}
-        roleLabel={gatewayRole}
-        onGoLogin={() => navigateRoute('/login')}
-        onGoPortal={() => navigateRoute(defaultRouteForRole(gatewayRole, landingOnly))}
-        onGoAbout={() => navigateRoute('/about')}
-      />
+      <>
+        <PublicLandingPage
+          authenticated={gatewayAuthenticated}
+          roleLabel={gatewayRole}
+          onGoLogin={() => navigateRoute('/login')}
+          onGoPortal={() => navigateRoute(defaultRouteForRole(gatewayRole, landingOnly))}
+          onGoAbout={() => navigateRoute('/about')}
+        />
+        {introSplashVisible && (
+          <LoadingScreen
+            title="HACKUTSAV'27"
+            subtitle="NEXT ERA HACKATHON // INITIALIZING"
+            fadingOut={introSplashFading}
+            onSkip={dismissIntroSplash}
+          />
+        )}
+      </>
     );
   }
 
@@ -302,31 +351,10 @@ export const App: React.FC = () => {
 
   if (!gatewayChecked) {
     return (
-      <>
-        <GlobalBackground />
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 1,
-            minHeight: '100vh',
-            display: 'grid',
-            placeItems: 'center',
-            padding: '24px',
-          }}
-        >
-          <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-              <HackUtsavLogo size={48} />
-              <div className="hu-metallic-text" style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.18em' }}>
-                INITIALIZING PORTAL GATEWAY
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                VERIFYING ACCESS SESSION...
-              </div>
-            </div>
-          </MetallicCard>
-        </div>
-      </>
+      <LoadingScreen
+        title="HACKUTSAV'27"
+        subtitle="VERIFYING ACCESS SESSION..."
+      />
     );
   }
 
@@ -394,31 +422,10 @@ export const App: React.FC = () => {
 
   if (!isParticipantLoginRoute && !isParticipantDashboardRoute) {
     return (
-      <>
-        <GlobalBackground />
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 1,
-            minHeight: '100vh',
-            display: 'grid',
-            placeItems: 'center',
-            padding: '24px',
-          }}
-        >
-          <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-              <HackUtsavLogo size={48} />
-              <div className="hu-metallic-text" style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.18em' }}>
-                ROUTING TO PORTAL
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                REDIRECTING BASED ON ROLE...
-              </div>
-            </div>
-          </MetallicCard>
-        </div>
-      </>
+      <LoadingScreen
+        title="ROUTING TO PORTAL"
+        subtitle="REDIRECTING BASED ON ROLE..."
+      />
     );
   }
 
@@ -427,28 +434,10 @@ export const App: React.FC = () => {
       <GlobalBackground />
 
       {loading ? (
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 1,
-            minHeight: '100vh',
-            display: 'grid',
-            placeItems: 'center',
-            padding: '24px',
-          }}
-        >
-          <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-              <HackUtsavLogo size={48} />
-              <div className="hu-metallic-text" style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.18em' }}>
-                INITIALIZING COMMAND CENTER
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                VERIFYING PARTICIPANT SESSION...
-              </div>
-            </div>
-          </MetallicCard>
-        </div>
+        <LoadingScreen
+          title="COMMAND CENTER"
+          subtitle="VERIFYING PARTICIPANT SESSION..."
+        />
       ) : error ? (
         <div
           style={{

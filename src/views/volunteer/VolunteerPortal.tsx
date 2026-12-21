@@ -10,6 +10,7 @@ import {
   IconDashboard,
   IconProfile,
 } from '../../components/HudIcons';
+import { LoadingScreen } from '../../components/LoadingScreen';
 import { MetallicButton } from '../../components/MetallicButton';
 import { MetallicCard } from '../../components/MetallicCard';
 import { StatusIndicator } from '../../components/StatusIndicator';
@@ -181,19 +182,10 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
 
   if (loading) {
     return (
-      <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
-        <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-            <HackUtsavLogo size={44} />
-            <div className="hu-metallic-text" style={{ fontSize: '0.96rem', fontWeight: 800, letterSpacing: '0.16em' }}>
-              HACKCREW COMMAND
-            </div>
-            <div style={{ fontSize: '0.66rem', color: '#99969A', letterSpacing: '0.14em' }}>
-              VERIFYING CREW SESSION...
-            </div>
-          </div>
-        </MetallicCard>
-      </div>
+      <LoadingScreen
+        title="HACKCREW COMMAND"
+        subtitle="VERIFYING CREW SESSION..."
+      />
     );
   }
 

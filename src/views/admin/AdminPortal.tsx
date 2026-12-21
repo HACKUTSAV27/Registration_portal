@@ -15,6 +15,7 @@ import {
   IconTimer,
   IconUsers,
 } from '../../components/HudIcons';
+import { LoadingScreen } from '../../components/LoadingScreen';
 import { MetallicButton } from '../../components/MetallicButton';
 import { MetallicCard } from '../../components/MetallicCard';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
@@ -177,17 +178,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   if (loading) {
     return (
-      <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
-        <MetallicCard featured style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-            <HackUtsavLogo size={46} />
-            <div className="hu-metallic-text" style={{ fontSize: '0.96rem', fontWeight: 800, letterSpacing: '0.16em' }}>
-              HACKUTSAV ADMIN
-            </div>
-            <div style={{ fontSize: '0.66rem', color: '#99969A' }}>VERIFYING ADMIN CLEARANCE...</div>
-          </div>
-        </MetallicCard>
-      </div>
+      <LoadingScreen
+        title="HACKUTSAV'27 ADMIN"
+        subtitle="VERIFYING ADMIN CLEARANCE..."
+      />
     );
   }
 

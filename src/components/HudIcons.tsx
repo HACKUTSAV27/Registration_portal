@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 interface IconProps {
   size?: number;
@@ -6,40 +7,45 @@ interface IconProps {
   color?: string;
 }
 
-export const HackUtsavLogo: React.FC<IconProps> = ({ size = 34 }) => (
-  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="huLogoCrimson" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="var(--hu-crimson-bright, #E11D38)" />
-        <stop offset="55%" stopColor="var(--hu-crimson, #B5122A)" />
-        <stop offset="100%" stopColor="var(--hu-burgundy, #300009)" />
-      </linearGradient>
-      <linearGradient id="huLogoSilver" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="var(--hu-silver-highlight, #F3EFE8)" />
-        <stop offset="100%" stopColor="var(--hu-muted-silver, #99969A)" />
-      </linearGradient>
-    </defs>
-    <polygon
-      points="20,2 35,10 38,20 35,30 20,38 5,30 2,20 5,10"
-      fill="var(--hu-burgundy-soft, rgba(48,0,9,0.7))"
-      stroke="url(#huLogoCrimson)"
-      strokeWidth="2"
-    />
-    <polygon
-      points="20,7 31,13 31,27 20,33 9,27 9,13"
-      fill="none"
-      stroke="rgba(216,210,197,0.34)"
-      strokeWidth="1"
-    />
-    <path
-      d="M14 13V27M26 13V27M14 20H26"
-      stroke="url(#huLogoSilver)"
-      strokeWidth="2.4"
-      strokeLinecap="square"
-    />
-    <circle cx="20" cy="20" r="2.2" fill="var(--hu-crimson-bright, #E11D38)" />
-  </svg>
-);
+export const HackUtsavLogo: React.FC<IconProps> = ({ size = 34, className }) => {
+  const { isLight } = useTheme();
+  return (
+    <span
+      className={className}
+      aria-hidden="true"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: size,
+        height: size,
+        position: 'relative',
+        overflow: 'hidden',
+        borderRadius: '22%',
+        flexShrink: 0,
+      }}
+    >
+      <img
+        src={isLight ? '/brand/logo-light.jpeg' : '/brand/logo-dark.jpeg'}
+        alt="HACKUTSAV'27 Logo"
+        width={size}
+        height={size}
+        draggable={false}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          // Zoom slightly so the emblem fills the badge cleanly and masks the bottom-right corner mark
+          transform: isLight ? 'scale(1.2)' : 'scale(1.24)',
+          transformOrigin: '50% 50%',
+          mixBlendMode: isLight ? 'multiply' : 'screen',
+          display: 'block',
+          pointerEvents: 'none',
+        }}
+      />
+    </span>
+  );
+};
 
 export const IconDashboard: React.FC<IconProps> = ({ size = 18, color = 'currentColor' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
