@@ -33,7 +33,7 @@ export interface DashboardSidebarProps {
   onCloseMobile: () => void;
 }
 
-const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
+export const DEFAULT_PARTICIPANT_NAV_ITEMS: SidebarNavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: (c) => <IconDashboard color={c} /> },
   { id: 'team', label: 'My Team', icon: (c) => <IconTeam color={c} /> },
   { id: 'profile', label: 'My Profile', icon: (c) => <IconProfile color={c} /> },

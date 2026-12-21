@@ -288,17 +288,17 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
         minHeight: '100vh',
         display: 'grid',
         placeItems: 'center',
-        padding: '28px 16px',
+        padding: 'calc(64px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))',
       }}
     >
-      <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+      <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', right: '14px', zIndex: 45 }}>
         <ThemeToggleButton compact />
       </div>
       <MetallicCard
         featured
         style={{
           width: 'min(100%, 460px)',
-          padding: '28px 24px',
+          padding: '24px 18px',
         }}
       >
         <div

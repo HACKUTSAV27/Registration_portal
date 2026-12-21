@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import type { Announcement, Participant } from '../types/dashboard';
 import { DashboardHeader } from './DashboardHeader';
-import { DashboardSidebar, type SidebarNavItem } from './DashboardSidebar';
+import {
+  DashboardSidebar,
+  DEFAULT_PARTICIPANT_NAV_ITEMS,
+  type SidebarNavItem,
+} from './DashboardSidebar';
+import { IconMenu } from './HudIcons';
 import { NotificationPanel } from './NotificationPanel';
 
 export interface DashboardLayoutProps<T extends string = string> {
@@ -108,6 +113,49 @@ export function DashboardLayout<T extends string = string>({
           <div style={{ maxWidth: '1460px', margin: '0 auto', width: '100%' }}>{children}</div>
         </main>
       </div>
+
+      {/* Mobile Bottom Quick Navigation Bar (phones <= 767px) */}
+      <nav className="hu-mobile-bottom-nav" aria-label="Quick navigation">
+        {(navItems ?? DEFAULT_PARTICIPANT_NAV_ITEMS).slice(0, 4).map((item) => {
+          const isActive = activeNav === item.id;
+          const badge =
+            item.badge !== undefined
+              ? item.badge
+              : item.id === 'announcements'
+              ? unreadCount
+              : item.id === 'team'
+              ? pendingTeamRequests
+              : 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`hu-mobile-bottom-nav__btn ${isActive ? 'is-active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelectNav(item.id as T)}
+            >
+              <span className="hu-mobile-bottom-nav__icon">
+                {item.icon(isActive ? 'var(--hu-crimson-bright)' : 'currentColor')}
+                {badge > 0 && <span className="hu-mobile-bottom-nav__badge">{badge}</span>}
+              </span>
+              <span className="hu-mobile-bottom-nav__label">
+                {item.label.split(' ')[0]}
+              </span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="hu-mobile-bottom-nav__btn"
+          aria-label="Open full navigation menu"
+          onClick={() => setMobileMenuOpen(true)}
+        >
+          <span className="hu-mobile-bottom-nav__icon">
+            <IconMenu size={18} />
+          </span>
+          <span className="hu-mobile-bottom-nav__label">More</span>
+        </button>
+      </nav>
     </div>
   );
 }

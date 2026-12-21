@@ -7,6 +7,11 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-21
+- **Mobile-Responsive Interface Upgrade (Phones & Tablets, Dark & Light Modes)**:
+  - Added `viewport-fit=cover` in `index.html` and safe-area inset handling across frozen headers, drawers, and bottom navigation.
+  - Added a fixed **Mobile Bottom Quick Navigation Bar** (`.hu-mobile-bottom-nav` in `DashboardLayout.tsx` & `src/styles/global.css`) for `<= 767px` viewports across Participant, Volunteer, and Admin portals (top 4 views + `More` drawer trigger, badge counts, Dark/Light HUD theme support, hidden on print).
+  - Made `DashboardHeader.tsx` compact on phones (icon-only theme toggle, hidden subtitle, ellipsized brand title, responsive countdown pill) and prevented iOS Safari auto-zoom (`16px` mobile inputs) and horizontal table overflow (`overflow-x: auto`).
+  - Redesigned mobile navigation and layout for `PublicLandingPage.tsx` / `src/styles/landing.css` (compact frozen header, full-width drawer CTAs, stacked hero actions, scrollable schedule filters, full-width venue CTA) and `EventDetailsPage.tsx` / `src/styles/event-details.css` (responsive `.ed-schedule-row` and compact standalone mobile header), plus tightened `team-ticket.css` and `GatewayAuthView.tsx` mobile padding.
 - **Admin Portal Event Settings Editor, Frozen Nav Bars & Tightened `HACKUTSAV'27` Spacing**:
   - Added `PATCH /api/admin/event-config` (`server/routes/admin.ts`) with validation, `invalidateConfigCache()`, and `sseHub.broadcastGlobalSync('event_config')`, and exposed `feePerTeam`, `upiId`, and `organizers` in `AdminDashboardPayload` (`server/data/supabaseStore.ts`, `src/types/dashboard.ts`).
   - Added `src/views/admin/AdminEventSettingsView.tsx` and mounted it under **Event Settings** in `AdminPortal.tsx` so admins can update event name, tagline, prize highlight, timezone, registration open/close dates, hackathon start date, venue, fee, UPI ID, and organizer contacts live.

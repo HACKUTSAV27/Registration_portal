@@ -169,10 +169,10 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
           <span className="nav-indicator" ref={indicatorRef} aria-hidden="true" />
         </nav>
         {!embedded && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="ed-topbar-actions">
             <ThemeToggleButton compact />
             {onBackHome && (
-              <button type="button" className="top-cta" onClick={onBackHome}>
+              <button type="button" className="top-cta ed-topbar-back" onClick={onBackHome}>
                 ← PORTAL
               </button>
             )}
@@ -284,15 +284,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
               {scheduleItems.map((item) => (
                 <div
                   key={item.id}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '150px 1fr auto',
-                    gap: '14px',
-                    alignItems: 'center',
-                    padding: '12px 14px',
-                    border: '1px solid rgba(216, 210, 197, 0.14)',
-                    background: 'rgba(255, 255, 255, 0.025)',
-                  }}
+                  className="ed-schedule-row"
                 >
                   <div>
                     <div style={{ color: 'var(--bright-crimson)', font: '700 10px Orbitron, sans-serif' }}>

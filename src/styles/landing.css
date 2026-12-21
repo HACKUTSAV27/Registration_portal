@@ -172,24 +172,37 @@
 .hu-landing .hu-lp-mobile-drawer {
   display: none;
   border-top: 1px solid var(--lp-line);
-  background: rgba(8, 6, 7, 0.96);
-  padding: 12px 24px 18px;
+  background: rgba(8, 6, 7, 0.98);
+  padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
+  max-height: calc(100vh - 68px);
+  overflow-y: auto;
 }
 
 .hu-landing .hu-lp-mobile-drawer.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hu-landing .hu-lp-mobile-drawer-cta {
+  display: none;
+}
+
+.hu-landing .hu-lp-mobile-drawer-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.hu-landing .hu-lp-mobile-drawer button {
+.hu-landing .hu-lp-mobile-drawer-grid button {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--lp-line);
   color: var(--lp-cream);
-  padding: 10px 12px;
+  padding: 12px;
+  min-height: 44px;
   text-align: left;
   font-family: 'Orbitron', sans-serif;
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
@@ -693,34 +706,123 @@
 }
 
 @media (max-width: 720px) {
-  .hu-landing .hu-lp-container,
+  .hu-landing .hu-lp-content {
+    padding-top: calc(64px + env(safe-area-inset-top));
+  }
+
+  .hu-landing .hu-lp-header {
+    padding-top: env(safe-area-inset-top);
+  }
+
   .hu-landing .hu-lp-header-inner {
-    padding-left: 18px;
-    padding-right: 18px;
+    height: 64px;
+    padding-left: 14px;
+    padding-right: 14px;
+    gap: 10px;
+  }
+
+  .hu-landing .hu-lp-brand-sub,
+  .hu-landing .hu-lp-desktop-only-btn {
+    display: none !important;
+  }
+
+  .hu-landing .hu-lp-brand-title {
+    font-size: 0.84rem;
+    letter-spacing: 0.1em;
+  }
+
+  .hu-landing .hu-lp-mobile-drawer-cta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .hu-landing .hu-lp-container {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .hu-landing .hu-lp-hero {
-    padding: 32px 0 36px;
+    padding: 24px 0 32px;
+  }
+
+  .hu-landing .hu-lp-eyebrow {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+    padding: 6px 10px;
+  }
+
+  .hu-landing .hu-lp-hero-title {
+    font-size: clamp(2rem, 9.5vw, 2.8rem);
+    margin: 16px 0 10px;
+  }
+
+  .hu-landing .hu-lp-hero-tagline {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+  }
+
+  .hu-landing .hu-lp-hero-desc {
+    font-size: 0.92rem;
+    line-height: 1.6;
+    margin-bottom: 22px;
+  }
+
+  .hu-landing .hu-lp-hero-actions {
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+
+  .hu-landing .hu-lp-hero-actions button {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+  }
+
+  .hu-landing .hu-lp-hud-circle-wrap {
+    max-width: min(320px, 86vw);
   }
 
   .hu-landing .hu-lp-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hu-landing .hu-lp-kpi-tile {
+    padding: 11px 12px;
   }
 
   .hu-landing .hu-lp-section {
-    padding: 52px 0;
+    padding: 44px 0;
+    scroll-margin-top: 64px;
   }
 
   .hu-landing .hu-lp-section-head {
     flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
+    gap: 10px;
+    margin-bottom: 22px;
   }
 
   .hu-landing .hu-lp-grid-3,
   .hu-landing .hu-lp-grid-2,
   .hu-landing .hu-lp-milestones {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .hu-landing .hu-lp-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hu-landing .hu-lp-filter-btn {
+    flex-shrink: 0;
+    min-height: 36px;
   }
 
   .hu-landing .hu-lp-schedule-row {
@@ -728,8 +830,33 @@
     gap: 8px;
   }
 
+  .hu-landing .hu-lp-contact-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hu-landing .hu-lp-venue-media {
+    min-height: 220px;
+  }
+
   .hu-landing .hu-lp-venue-body {
-    padding: 24px 20px;
+    padding: 20px 16px;
+  }
+
+  .hu-landing .hu-lp-venue-body a,
+  .hu-landing .hu-lp-venue-body button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .hu-landing .hu-lp-footer {
+    padding: 24px 0 calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .hu-landing .hu-lp-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
 }
 

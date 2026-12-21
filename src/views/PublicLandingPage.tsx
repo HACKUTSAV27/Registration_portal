@@ -376,17 +376,28 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             <div className="hu-lp-header-actions">
               <ThemeToggleButton compact />
               {onGoAbout && (
-                <MetallicButton size="sm" variant="secondary" onClick={onGoAbout}>
+                <MetallicButton
+                  className="hu-lp-desktop-only-btn"
+                  size="sm"
+                  variant="secondary"
+                  onClick={onGoAbout}
+                >
                   ABOUT
                 </MetallicButton>
               )}
-              <MetallicButton size="sm" variant="primary" onClick={primaryAction}>
+              <MetallicButton
+                className="hu-lp-desktop-only-btn"
+                size="sm"
+                variant="primary"
+                onClick={primaryAction}
+              >
                 {primaryActionLabel}
               </MetallicButton>
               <button
                 type="button"
                 className="hu-lp-menu-toggle"
                 aria-expanded={mobileMenuOpen}
+                aria-label="Toggle navigation menu"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
               >
                 {mobileMenuOpen ? 'CLOSE' : 'MENU'}
@@ -395,11 +406,39 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
           </div>
 
           <div className={`hu-lp-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}>
-            {NAV_ITEMS.map((item) => (
-              <button key={item.id} type="button" onClick={() => scrollTo(item.id)}>
-                {item.label}
-              </button>
-            ))}
+            <div className="hu-lp-mobile-drawer-cta">
+              <MetallicButton
+                size="sm"
+                variant="primary"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  primaryAction();
+                }}
+              >
+                {primaryActionLabel}
+              </MetallicButton>
+              {onGoAbout && (
+                <MetallicButton
+                  size="sm"
+                  variant="secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onGoAbout();
+                  }}
+                >
+                  ABOUT
+                </MetallicButton>
+              )}
+            </div>
+            <div className="hu-lp-mobile-drawer-grid">
+              {NAV_ITEMS.map((item) => (
+                <button key={item.id} type="button" onClick={() => scrollTo(item.id)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
 

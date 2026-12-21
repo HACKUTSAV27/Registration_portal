@@ -840,12 +840,75 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
 } /* end .hu-event-details */
 
 .hu-event-details:not(.hu-event-details--embedded) {
-  padding-top: 82px;
+  padding-top: calc(82px + env(safe-area-inset-top));
+}
+
+.hu-event-details .ed-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.hu-event-details .ed-schedule-row {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid rgba(216, 210, 197, 0.14);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+@media (max-width: 720px) {
+  .hu-event-details .ed-schedule-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
 }
 
 @media (max-width: 650px) {
   .hu-event-details:not(.hu-event-details--embedded) {
-    padding-top: 70px;
+    padding-top: calc(64px + env(safe-area-inset-top));
+  }
+
+  .hu-event-details:not(.hu-event-details--embedded) > .topbar {
+    height: 64px !important;
+    padding: env(safe-area-inset-top) 12px 0 !important;
+    gap: 8px;
+  }
+
+  .hu-event-details .brand-name {
+    font-size: 10px !important;
+    letter-spacing: 1px !important;
+  }
+
+  .hu-event-details .brand-mark {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 14px !important;
+  }
+
+  .hu-event-details .ed-topbar-actions {
+    gap: 6px;
+  }
+
+  .hu-event-details .ed-topbar-actions .top-cta {
+    padding: 7px 9px !important;
+    font-size: 8.5px !important;
+    white-space: nowrap;
+  }
+
+  .hu-event-details--embedded .page-intro {
+    padding: 18px 10px 14px;
+  }
+
+  .hu-event-details--embedded .section {
+    padding: 36px 10px;
+  }
+
+  .hu-event-details--embedded .footer {
+    padding: 22px 10px 14px;
   }
 }
 

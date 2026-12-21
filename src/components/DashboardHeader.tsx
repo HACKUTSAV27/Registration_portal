@@ -64,12 +64,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         left: 0,
         right: 0,
         zIndex: 50,
-        height: 'var(--hu-header-height)',
+        height: 'calc(var(--hu-header-height) + env(safe-area-inset-top))',
+        paddingTop: 'env(safe-area-inset-top)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '12px',
-        padding: '0 20px',
+        gap: '10px',
+        paddingLeft: '16px',
+        paddingRight: '16px',
         background: 'linear-gradient(180deg, rgba(14, 4, 7, 0.94) 0%, rgba(5, 5, 6, 0.88) 100%)',
         borderBottom: '1px solid rgba(181, 18, 42, 0.42)',
         backdropFilter: 'blur(10px)',
@@ -98,22 +100,25 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <IconMenu size={19} />
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+        <div className="hu-header-brand-wrap" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
           <HackUtsavLogo size={36} />
           <div style={{ minWidth: 0 }}>
             <div
-              className="hu-metallic-text"
+              className="hu-metallic-text hu-header-brand-title"
               style={{
-                fontSize: 'clamp(0.88rem, 1.5vw, 1.12rem)',
+                fontSize: 'clamp(0.84rem, 1.5vw, 1.12rem)',
                 fontWeight: 800,
-                letterSpacing: '0.16em',
+                letterSpacing: '0.14em',
                 whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
               {brandTitle}
             </div>
             {brandSubtitle && (
               <div
+                className="hu-header-brand-sub"
                 style={{
                   fontSize: '0.54rem',
                   fontWeight: 600,
@@ -131,7 +136,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       </div>
 
       {/* Right: Theme Toggle + Notification Bell + User Identity */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+      <div className="hu-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
         <ThemeToggleButton compact />
 
         {showNotifications && (
