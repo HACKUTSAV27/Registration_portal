@@ -19,7 +19,7 @@ export interface CountdownSnapshot {
 const pad2 = (value: number): string => String(Math.max(0, Math.floor(value))).padStart(2, '0');
 
 /**
- * Evaluates official HackUtsav '27 countdown in configured event timezone (+05:30 IST).
+ * Evaluates official HackUtsav'27 countdown in configured event timezone (+05:30 IST).
  * - Before Jan 1, 2027 00:00:00 IST -> Countdown until registration opens.
  * - Jan 1, 2027 00:00:00 IST to Feb 14, 2027 23:59:59 IST -> Remaining registration time (45-day window).
  * - After Feb 14, 2027 23:59:59 IST -> REGISTRATION CLOSED.

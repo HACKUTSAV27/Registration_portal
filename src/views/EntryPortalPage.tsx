@@ -9,7 +9,7 @@ export interface EntryPortalPageProps {
 }
 
 /**
- * Unified Access-Selection Page for HACKUTSAV '27.
+ * Unified Access-Selection Page for HACKUTSAV'27.
  * Displays ONLY the two public access pathways: CREW and PARTICIPANT.
  * Administrator access remains isolated on /admin/login.
  */
@@ -53,7 +53,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
               letterSpacing: '0.18em',
             }}
           >
-            HACKUTSAV &apos;27
+            HACKUTSAV&apos;27
           </h1>
           <div style={{ fontSize: '0.72rem', color: '#99969A', letterSpacing: '0.14em' }}>
             19 FEBRUARY 2027 · 24 HRS - 50,000/-
@@ -154,7 +154,7 @@ export const EntryPortalPage: React.FC<EntryPortalPageProps> = ({
               </h2>
 
               <p style={{ margin: 0, fontSize: '0.76rem', color: 'rgba(216,210,197,0.82)', lineHeight: 1.6 }}>
-                Register a new HackUtsav &apos;27 participant account or sign in to manage your squad,
+                Register a new HackUtsav&apos;27 participant account or sign in to manage your squad,
                 QR gate ticket, payment verification, schedule, and team profile.
               </p>
             </div>

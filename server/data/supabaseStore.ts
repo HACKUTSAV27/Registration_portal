@@ -272,20 +272,20 @@ export function buildTeamGmailInviteUrls(params: {
 }): { gmailComposeUrl: string; mailtoUrl: string } {
   const greeting = params.memberName?.trim() ? `Hi ${params.memberName.trim()},` : 'Hi there,';
   const portalLine = params.portalUrl ? ` at ${params.portalUrl}` : '';
-  const subject = `Join Team ${params.teamName} for HACKUTSAV '27 (Code: ${params.teamCode})`;
+  const subject = `Join Team ${params.teamName} for HACKUTSAV'27 (Code: ${params.teamCode})`;
   const body = [
     greeting,
     '',
-    `${params.leaderName} has invited you to join team "${params.teamName}" for HACKUTSAV '27.`,
+    `${params.leaderName} has invited you to join team "${params.teamName}" for HACKUTSAV'27.`,
     '',
     `Team Code: ${params.teamCode}`,
     '',
     'How to join:',
-    `1. Register or sign in on the HACKUTSAV '27 Participant Portal${portalLine}.`,
+    `1. Register or sign in on the HACKUTSAV'27 Participant Portal${portalLine}.`,
     '2. Open the "My Team" page from the sidebar.',
     `3. Select "Join Team" and enter the Team Code: ${params.teamCode}`,
     '',
-    "See you at HACKUTSAV '27!",
+    "See you at HACKUTSAV'27!",
   ].join('\n');
 
   const gmailParams = new URLSearchParams({
@@ -842,7 +842,7 @@ async function runBootstrap(): Promise<void> {
       'event_config',
       {
         id: 1,
-        event_name: "HACKUTSAV '27",
+        event_name: "HACKUTSAV'27",
         tagline: 'NEXT ERA HACKATHON',
         timezone: 'Asia/Kolkata',
         registration_open_iso: '2027-01-01T00:00:00+05:30',
@@ -1953,6 +1953,9 @@ export async function buildAdminDashboardPayload(): Promise<AdminDashboardPayloa
     admin: sanitizeAdmin(adminUser),
     stats,
     eventConfig: cfgData.config,
+    feePerTeam: cfgData.feePerTeam,
+    upiId: cfgData.upiId,
+    organizers: cfgData.organizers,
     eventTimer: timer,
     teams,
     participants,

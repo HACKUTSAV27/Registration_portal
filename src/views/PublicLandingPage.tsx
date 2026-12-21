@@ -354,7 +354,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               <HackUtsavLogo size={34} />
               <div className="hu-lp-brand-text">
                 <div className="hu-lp-brand-title">
-                  HACKUTSAV <span>&apos;27</span>
+                  HACKUTSAV<span>&apos;27</span>
                 </div>
                 <div className="hu-lp-brand-sub">NEXT ERA HACKATHON</div>
               </div>
@@ -414,8 +414,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </div>
 
                 <h1 className="hu-lp-hero-title">
-                  <span className="hu-metallic-text">HACKUTSAV</span>{' '}
-                  <span className="hu-lp-hero-title-accent">&apos;27</span>
+                  <span className="hu-metallic-text">HACKUTSAV</span><span className="hu-lp-hero-title-accent">&apos;27</span>
                 </h1>
 
                 <div className="hu-lp-hero-tagline">
@@ -467,7 +466,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     registrationCloseISO={eventConfig?.registrationCloseISO}
                     eventTimer={eventTimer ?? undefined}
                     clockSkewMs={clockSkewMs}
-                    headingText={eventConfig?.eventName || "HACKUTSAV '27"}
+                    headingText={eventConfig?.eventName || "HACKUTSAV'27"}
                   />
                 </div>
                 <div className="hu-lp-sync-pill">
@@ -620,7 +619,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </h2>
               </div>
               <p className="hu-lp-section-sub">
-                Synced directly with the HackUtsav &apos;27 organizer database for registration
+                Synced directly with the HackUtsav&apos;27 organizer database for registration
                 cutoffs, checkpoints, and judging rounds.
               </p>
             </div>
@@ -859,7 +858,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             </div>
 
             <div className="hu-lp-grid-2">
-              <MetallicCard featured title="ABOUT HACKUTSAV '27" subtitle="HOST INSTITUTION">
+              <MetallicCard featured title="ABOUT HACKUTSAV'27" subtitle="HOST INSTITUTION">
                 <p className="hu-lp-body-copy" style={{ marginBottom: '14px' }}>
                   {aboutPageConfig.event.tagline}
                 </p>
@@ -905,7 +904,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
         <footer className="hu-lp-footer">
           <div className="hu-lp-container">
             <div className="hu-lp-footer-inner">
-              <span>HACKUTSAV &apos;27 · SCSVMV ENATHUR, TAMIL NADU 631561</span>
+              <span>HACKUTSAV&apos;27 · SCSVMV ENATHUR, TAMIL NADU 631561</span>
               <span>REAL-TIME PORTAL STATUS: ONLINE</span>
               <MetallicButton
                 size="sm"

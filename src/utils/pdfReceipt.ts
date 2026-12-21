@@ -269,7 +269,7 @@ export function buildPaymentReceiptPdf(input: ReceiptPdfInput): Uint8Array {
   // Official Logo (exact HackUtsavLogo vector)
   ops.push(drawOfficialHackUtsavLogo(MARGIN_X + 10, 40, 48));
 
-  // Prominent Hackathon Name in small-caps visual proportions: HACKUTSAV '27
+  // Prominent Hackathon Name in small-caps visual proportions: HACKUTSAV'27
   const brandX = MARGIN_X + 70;
   ops.push(textAt('H', brandX, 62, 20, true, [17, 24, 39]));
   ops.push(textAt('ACK', brandX + 13.5, 62, 15, true, [17, 24, 39]));
@@ -444,7 +444,7 @@ export function buildPaymentReceiptPdf(input: ReceiptPdfInput): Uint8Array {
   ops.push(textAt('REGISTRATION PASS DESCRIPTION', MARGIN_X + 10, totalsTop + 18, 8, true, [181, 18, 42]));
   ops.push(
     textAt(
-      `HACKUTSAV '27 Official Team Pass (${input.memberCount} Members)`,
+      `HACKUTSAV'27 Official Team Pass (${input.memberCount} Members)`,
       MARGIN_X + 10,
       totalsTop + 36,
       8.5,
@@ -507,7 +507,7 @@ export function buildPaymentReceiptPdf(input: ReceiptPdfInput): Uint8Array {
   ops.push(line(MARGIN_X, footerTop - 16, PAGE_W - MARGIN_X, footerTop - 16, [209, 213, 219], 0.8));
   ops.push(
     textCenter(
-      "Thank you for registering with HACKUTSAV '27.",
+      "Thank you for registering with HACKUTSAV'27.",
       PAGE_W / 2,
       footerTop + 4,
       10.5,
@@ -517,7 +517,7 @@ export function buildPaymentReceiptPdf(input: ReceiptPdfInput): Uint8Array {
   );
   ops.push(
     textCenter(
-      `HACKUTSAV '27 Organizing Committee  |  Receipt Reference: ${input.receiptNumber}  |  UTR: ${input.utrNumber}`,
+      `HACKUTSAV'27 Organizing Committee  |  Receipt Reference: ${input.receiptNumber}  |  UTR: ${input.utrNumber}`,
       PAGE_W / 2,
       footerTop + 22,
       7.6,

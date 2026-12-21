@@ -12,7 +12,7 @@ export interface LandingPageViewProps {
 }
 
 /**
- * Dedicated HackUtsav '27 Landing Page View.
+ * Dedicated HackUtsav'27 Landing Page View.
  * Rendered exclusively when a volunteer has been demoted or is awaiting
  * administrator promotion — operational crew, participant, and admin
  * views remain inaccessible. Plug the full event landing page content here.
@@ -48,7 +48,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <HackUtsavLogo size={38} />
             <div>
               <div className="hu-metallic-text" style={{ fontSize: '1rem', fontWeight: 900, letterSpacing: '0.16em' }}>
-                HACKUTSAV &apos;27
+                HACKUTSAV&apos;27
               </div>
               <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
                 OFFICIAL EVENT LANDING VIEW
@@ -82,7 +82,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 letterSpacing: '0.16em',
               }}
             >
-              HACKUTSAV &apos;27
+              HACKUTSAV&apos;27
             </h1>
 
             <p

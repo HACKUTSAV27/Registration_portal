@@ -84,7 +84,7 @@ function getRecordTone(status: PaymentStatus): IndicatorTone {
 function buildUpiUri(upiId: string, amount: number, currency: string, teamCode: string): string {
   const params = new URLSearchParams({
     pa: upiId,
-    pn: "HACKUTSAV '27",
+    pn: "HACKUTSAV'27",
     am: String(amount),
     cu: currency || 'INR',
     tn: `HACKUTSAV27 ${teamCode}`,
@@ -302,7 +302,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       <MetallicCard
         featured
         title="PAYMENT & REGISTRATION STATUS"
-        subtitle={`TEAM: ${activeTeamName} // ${team?.teamCode || "HACKUTSAV '27"}`}
+        subtitle={`TEAM: ${activeTeamName} // ${team?.teamCode || "HACKUTSAV'27"}`}
         icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label={conditionMeta.statusLabel} tone={conditionMeta.tone} />}
       >

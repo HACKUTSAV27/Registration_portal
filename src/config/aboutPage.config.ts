@@ -55,7 +55,7 @@ export interface AboutPageConfig {
 
 export const aboutPageConfig: AboutPageConfig = {
   event: {
-    name: "HACKUTSAV '27",
+    name: "HACKUTSAV'27",
     dateText: '19 – 20 FEBRUARY 2027 · 24-HOUR SPRINT',
     tagline:
       'Next-era collegiate hackathon uniting builders, designers, and systems engineers for 24 hours of high-velocity prototyping, live mentor reviews, and hardware/AI showcases.',

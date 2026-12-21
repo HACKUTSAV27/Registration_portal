@@ -20,7 +20,7 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
     return (
       <MetallicCard
         featured
-        title="OFFICIAL HACKUTSAV '27 GATE PASS"
+        title="OFFICIAL HACKUTSAV'27 GATE PASS"
         subtitle="PAYMENT VERIFICATION REQUIRED"
         icon={<IconTicket size={17} color="var(--hu-crimson-bright)" />}
         headerRight={<StatusIndicator label="LOCKED" tone="pending" />}
@@ -70,7 +70,7 @@ export const TicketView: React.FC<TicketViewProps> = ({ participant, team, ticke
   return (
     <MetallicCard
       featured
-      title="OFFICIAL HACKUTSAV '27 GATE PASS"
+      title="OFFICIAL HACKUTSAV'27 GATE PASS"
       subtitle={ticket.passType}
       icon={<IconTicket size={17} color="var(--hu-crimson-bright)" />}
       headerRight={

@@ -207,7 +207,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             clockSkewMs={clockSkewMs}
             registrationOpenISO={eventConfig.registrationOpenISO}
             registrationCloseISO={eventConfig.registrationCloseISO}
-            headingText="HACKUTSAV '27"
+            headingText="HACKUTSAV'27"
           />
         </div>
 

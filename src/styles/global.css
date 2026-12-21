@@ -16,13 +16,13 @@ body {
   font-family: var(--hu-font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 #root {
   min-height: 100vh;
   position: relative;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 button,
@@ -208,7 +208,8 @@ a {
 .hu-shell-body {
   display: flex;
   flex: 1;
-  min-height: calc(100vh - var(--hu-header-height));
+  padding-top: var(--hu-header-height);
+  min-height: 100vh;
 }
 
 .hu-desktop-sidebar {

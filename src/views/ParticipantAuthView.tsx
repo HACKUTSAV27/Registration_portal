@@ -110,7 +110,7 @@ export const ParticipantAuthView: React.FC<ParticipantAuthViewProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '8px', marginBottom: '18px' }}>
           <HackUtsavLogo size={46} />
           <div className="hu-metallic-text" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.16em' }}>
-            HACKUTSAV &apos;27
+            HACKUTSAV&apos;27
           </div>
           <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
             PARTICIPANT ACCESS PORTAL

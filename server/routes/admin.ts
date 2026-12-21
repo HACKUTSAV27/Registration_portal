@@ -24,8 +24,10 @@ import {
   findUserByIdentifier,
   fullNameOf,
   getCachedScheduleRows,
+  getEventConfig,
   getLiveEventTimer,
   invalidateAnnouncementsCache,
+  invalidateConfigCache,
   invalidateScheduleCache,
   invalidateTimerCache,
   mapUiPaymentStatusToDb,
@@ -282,6 +284,143 @@ adminRouter.get(
     res.setHeader('Content-Disposition', 'attachment; filename="hackutsav27-participants.csv"');
     res.setHeader('Cache-Control', 'no-store');
     res.send([header, ...lines].join('\r\n'));
+  })
+);
+
+adminRouter.patch(
+  '/admin/event-config',
+  asyncHandler(async (req, res) => {
+    const admin = await requireAdminAuth(req, res, true);
+    if (!admin) return;
+
+    const current = await getEventConfig();
+    const body = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+
+    const cleanStr = (val: unknown, maxLen: number): string | null => {
+      if (typeof val !== 'string') return null;
+      return val.trim().slice(0, maxLen);
+    };
+
+    if (body.eventName !== undefined) {
+      const v = cleanStr(body.eventName, 80);
+      if (!v) {
+        res.status(400).json({ error: 'Event name cannot be empty.' });
+        return;
+      }
+      patch.event_name = v;
+    }
+    if (body.tagline !== undefined) {
+      const v = cleanStr(body.tagline, 120);
+      if (v === null) {
+        res.status(400).json({ error: 'Invalid tagline.' });
+        return;
+      }
+      patch.tagline = v;
+    }
+    if (body.timezone !== undefined) {
+      const v = cleanStr(body.timezone, 64);
+      if (!v) {
+        res.status(400).json({ error: 'Timezone cannot be empty.' });
+        return;
+      }
+      patch.timezone = v;
+    }
+    if (body.prizeHighlight !== undefined) {
+      const v = cleanStr(body.prizeHighlight, 100);
+      if (!v) {
+        res.status(400).json({ error: 'Prize highlight cannot be empty.' });
+        return;
+      }
+      patch.prize_highlight = v;
+    }
+    if (body.venue !== undefined) {
+      const v = cleanStr(body.venue, 300);
+      if (!v) {
+        res.status(400).json({ error: 'Venue cannot be empty.' });
+        return;
+      }
+      patch.venue = v;
+    }
+    if (body.upiId !== undefined) {
+      const v = cleanStr(body.upiId, 120);
+      if (!v) {
+        res.status(400).json({ error: 'UPI ID cannot be empty.' });
+        return;
+      }
+      patch.upi_id = v;
+    }
+    if (body.feePerTeam !== undefined) {
+      const fee = Number(body.feePerTeam);
+      if (!Number.isFinite(fee) || !Number.isInteger(fee) || fee < 0 || fee > 100000) {
+        res.status(400).json({ error: 'Fee per team must be a whole number between 0 and 100000.' });
+        return;
+      }
+      patch.fee_per_team = fee;
+    }
+
+    const parseIsoField = (raw: unknown, label: string): string | null => {
+      if (typeof raw !== 'string' || !raw.trim()) return null;
+      const ms = Date.parse(raw.trim());
+      if (!Number.isFinite(ms)) {
+        res.status(400).json({ error: `Invalid date/time for ${label}.` });
+        return null;
+      }
+      return raw.trim();
+    };
+
+    let nextOpenIso = current.config.registrationOpenISO;
+    let nextCloseIso = current.config.registrationCloseISO;
+
+    if (body.registrationOpenISO !== undefined) {
+      const parsed = parseIsoField(body.registrationOpenISO, 'Registration Open');
+      if (!parsed) return;
+      patch.registration_open_iso = parsed;
+      nextOpenIso = parsed;
+    }
+    if (body.registrationCloseISO !== undefined) {
+      const parsed = parseIsoField(body.registrationCloseISO, 'Registration Close');
+      if (!parsed) return;
+      patch.registration_close_iso = parsed;
+      nextCloseIso = parsed;
+    }
+    if (Date.parse(nextCloseIso) < Date.parse(nextOpenIso)) {
+      res.status(400).json({ error: 'Registration Close date must be after Registration Open date.' });
+      return;
+    }
+    if (body.hackathonStartISO !== undefined) {
+      const parsed = parseIsoField(body.hackathonStartISO, 'Hackathon Start');
+      if (!parsed) return;
+      patch.hackathon_start_iso = parsed;
+    }
+
+    if (body.organizers !== undefined) {
+      if (!Array.isArray(body.organizers) || body.organizers.length > 12) {
+        res.status(400).json({ error: 'Organizers must be a list of up to 12 contacts.' });
+        return;
+      }
+      const sanitized = body.organizers
+        .map((item: unknown) => {
+          const obj = (item ?? {}) as Record<string, unknown>;
+          return {
+            name: String(obj.name ?? '').trim().slice(0, 80),
+            role: String(obj.role ?? '').trim().slice(0, 80),
+            phone: String(obj.phone ?? '').trim().slice(0, 40),
+            email: String(obj.email ?? '').trim().slice(0, 120),
+            availability: String(obj.availability ?? '').trim().slice(0, 80),
+          };
+        })
+        .filter((o: { name: string }) => o.name.length > 0);
+      patch.organizers = sanitized;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await sbUpdate('event_config', 'id=eq.1', patch);
+      invalidateConfigCache();
+      sseHub.broadcastGlobalSync('event_config');
+    }
+
+    res.json(await buildAdminDashboardPayload());
   })
 );
 

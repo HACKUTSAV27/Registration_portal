@@ -24,7 +24,7 @@ export interface DashboardHeaderProps {
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   participant,
-  brandTitle = "HACKUTSAV '27",
+  brandTitle = "HACKUTSAV'27",
   brandSubtitle,
   userName,
   userRole,
@@ -59,9 +59,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     <header
       className="hu-header-bar"
       style={{
-        position: 'sticky',
+        position: 'fixed',
         top: 0,
-        zIndex: 40,
+        left: 0,
+        right: 0,
+        zIndex: 50,
         height: 'var(--hu-header-height)',
         display: 'flex',
         alignItems: 'center',

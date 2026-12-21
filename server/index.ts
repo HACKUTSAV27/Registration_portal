@@ -75,7 +75,7 @@ bootstrapSupabaseStore()
   .then(() => {
     const server = app.listen(env.port, () => {
       console.log(
-        `[HACKUTSAV '27 API] Listening on http://localhost:${env.port} (Modular Supabase backend ready)`
+        `[HACKUTSAV'27 API] Listening on http://localhost:${env.port} (Modular Supabase backend ready)`
       );
     });
 
@@ -83,7 +83,7 @@ bootstrapSupabaseStore()
     server.headersTimeout = 66_000;
 
     const gracefulShutdown = (signal: string) => {
-      console.log(`[HACKUTSAV '27 API] ${signal} received, draining connections...`);
+      console.log(`[HACKUTSAV'27 API] ${signal} received, draining connections...`);
       sseHub.shutdown();
       server.close(() => {
         process.exit(0);
@@ -95,6 +95,6 @@ bootstrapSupabaseStore()
     process.on('SIGINT', () => gracefulShutdown('SIGINT'));
   })
   .catch((err) => {
-    console.error("[HACKUTSAV '27 API] Failed to initialize Supabase connection:", err);
+    console.error("[HACKUTSAV'27 API] Failed to initialize Supabase connection:", err);
     process.exit(1);
   });

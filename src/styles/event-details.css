@@ -549,8 +549,12 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
 
 /* Landing-page navigation treatment, adapted for the Event Details page. */
 & > .topbar {
-  position: sticky !important;
+  position: fixed !important;
   top: 0;
+  left: 0;
+  right: 0;
+  max-width: none !important;
+  width: 100%;
   z-index: 60 !important;
   background: rgba(5, 5, 6, .96);
   border-bottom: 1px solid rgba(216, 210, 197, .2);
@@ -835,9 +839,21 @@ h2 em, .venue-copy h3 em { color: var(--crimson); font-style: normal; }
 
 } /* end .hu-event-details */
 
+.hu-event-details:not(.hu-event-details--embedded) {
+  padding-top: 82px;
+}
+
+@media (max-width: 650px) {
+  .hu-event-details:not(.hu-event-details--embedded) {
+    padding-top: 70px;
+  }
+}
+
 .hu-event-details--embedded > .topbar {
   position: relative !important;
   top: auto;
+  left: auto;
+  right: auto;
   z-index: 5 !important;
   padding-left: 20px;
   padding-right: 20px;

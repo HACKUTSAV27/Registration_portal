@@ -48,7 +48,7 @@ export const AnimatedMotionCircle: React.FC<AnimatedMotionCircleProps> = ({
   registrationCloseISO = '2027-02-14T23:59:59+05:30',
   eventTimer,
   clockSkewMs = 0,
-  headingText = "HACKUTSAV '27",
+  headingText = "HACKUTSAV'27",
 }) => {
   const { isLight } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);

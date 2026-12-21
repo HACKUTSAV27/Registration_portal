@@ -28,6 +28,7 @@ export type VolunteerNavSection = 'dashboard' | 'profile' | 'schedule';
 
 export type AdminNavSection =
   | 'dashboard'
+  | 'settings'
   | 'timer'
   | 'teams'
   | 'participants'
@@ -381,6 +382,9 @@ export interface VolunteerDashboardPayload {
   authenticated: boolean;
   volunteer: VolunteerProfile;
   eventConfig: EventConfig;
+  feePerTeam?: number;
+  upiId?: string;
+  organizers?: OrganizerContact[];
   eventTimer: SharedEventTimer;
   schedule: ScheduleItem[];
   announcements: Announcement[];
@@ -391,6 +395,9 @@ export interface AdminDashboardPayload {
   admin: AdminProfile;
   stats: AdminOverviewStats;
   eventConfig: EventConfig;
+  feePerTeam?: number;
+  upiId?: string;
+  organizers?: OrganizerContact[];
   eventTimer: SharedEventTimer;
   teams: AdminTeamRecord[];
   participants: AdminParticipantRecord[];

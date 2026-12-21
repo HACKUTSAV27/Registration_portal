@@ -34,6 +34,7 @@
 .hu-landing .hu-lp-content {
   position: relative;
   z-index: 2;
+  padding-top: 76px;
 }
 
 .hu-landing .hu-lp-container {
@@ -47,13 +48,15 @@
   font-family: 'Orbitron', sans-serif;
 }
 
-/* ---------------- Sticky Top Navigation ---------------- */
+/* ---------------- Frozen Top Navigation ---------------- */
 
 .hu-landing .hu-lp-header {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 40;
-  background: rgba(5, 5, 6, 0.88);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: rgba(5, 5, 6, 0.92);
   border-bottom: 1px solid var(--lp-line);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);

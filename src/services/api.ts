@@ -509,6 +509,24 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateAdminEventConfig: (payload: {
+    eventName?: string;
+    tagline?: string;
+    timezone?: string;
+    registrationOpenISO?: string;
+    registrationCloseISO?: string;
+    hackathonStartISO?: string;
+    prizeHighlight?: string;
+    venue?: string;
+    feePerTeam?: number;
+    upiId?: string;
+    organizers?: OrganizerContact[];
+  }) =>
+    request<AdminDashboardPayload>('/api/admin/event-config', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
   deleteVolunteer: (id: string) =>
     request<{ volunteers: VolunteerProfile[] }>(`/api/admin/volunteers/${encodeURIComponent(id)}`, {
       method: 'DELETE',

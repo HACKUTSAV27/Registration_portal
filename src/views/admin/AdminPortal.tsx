@@ -27,6 +27,7 @@ import type {
 } from '../../types/dashboard';
 import { buildDefaultAvatarUrl } from '../../utils/avatar';
 import { AdminProfileView, AdminVolunteersView } from './AdminCrewProfileView';
+import { AdminEventSettingsView } from './AdminEventSettingsView';
 import { AdminContactsView, AdminRequestsView } from './AdminInboxView';
 import { AdminAnnouncementsView, AdminScheduleView } from './AdminOperationsView';
 import { AdminOverviewView } from './AdminOverviewView';
@@ -300,6 +301,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const adminNavItems: SidebarNavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: (c) => <IconDashboard color={c} /> },
+    { id: 'settings', label: 'Event Settings', icon: (c) => <IconCalendar color={c} /> },
     { id: 'timer', label: 'Timer Control', icon: (c) => <IconTimer color={c} /> },
     { id: 'teams', label: 'Teams', icon: (c) => <IconTeam color={c} /> },
     { id: 'participants', label: 'Participants', icon: (c) => <IconUsers color={c} /> },
@@ -338,6 +340,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     >
       {activeNav === 'dashboard' && (
         <AdminOverviewView data={data} clockSkewMs={clockSkewMs} onNavigate={setActiveNav} />
+      )}
+
+      {activeNav === 'settings' && (
+        <AdminEventSettingsView
+          eventConfig={data.eventConfig}
+          feePerTeam={data.feePerTeam ?? 800}
+          upiId={data.upiId ?? 'hackutsav27@okaxis'}
+          organizers={data.organizers ?? []}
+          onSave={async (payload) => {
+            const next = await api.updateAdminEventConfig(payload);
+            setData(next);
+          }}
+        />
       )}
 
       {activeNav === 'timer' && (

@@ -6,6 +6,14 @@ All tracked changes made to the project from this point forward.
 
 ## [Unreleased]
 
+### 2026-12-21
+- **Admin Portal Event Settings Editor, Frozen Nav Bars & Tightened `HACKUTSAV'27` Spacing**:
+  - Added `PATCH /api/admin/event-config` (`server/routes/admin.ts`) with validation, `invalidateConfigCache()`, and `sseHub.broadcastGlobalSync('event_config')`, and exposed `feePerTeam`, `upiId`, and `organizers` in `AdminDashboardPayload` (`server/data/supabaseStore.ts`, `src/types/dashboard.ts`).
+  - Added `src/views/admin/AdminEventSettingsView.tsx` and mounted it under **Event Settings** in `AdminPortal.tsx` so admins can update event name, tagline, prize highlight, timezone, registration open/close dates, hackathon start date, venue, fee, UPI ID, and organizer contacts live.
+  - Connected `src/views/EventDetailsPage.tsx` to `GET /api/event/home` and `/api/events` `roleSync` SSE (updating dates, venue, `https://maps.app.goo.gl/finGPUSzaLfEfLVS6`, schedule, organizers, and prize highlight live).
+  - Tightened spacing before `'27` across frontend views, backend defaults, and Supabase `event_config` (`supabase/migrations/005_tighten_event_name.sql`).
+  - Froze navigation bars across `PublicLandingPage` (`.hu-lp-header`), standalone `EventDetailsPage` (`.topbar`), and `DashboardHeader` (`.hu-header-bar`) using `position: fixed` with matching top padding and changed `html, body, #root` from `overflow-x: hidden` to `overflow-x: clip`.
+
 ### 2026-12-12
 - **Updated Prize Pool Across Entire Website & Database (`₹50,000` Pool)**:
   - Updated `src/config/aboutPage.config.ts` (`first: 24000`, `second: 16000`, `third: 10000`, totaling `₹50,000`, plus closing ceremony description) — dynamically reflected on `PublicLandingPage.tsx` and `AboutPage.tsx`.

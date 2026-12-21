@@ -210,7 +210,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
               HACKCREW
             </div>
             <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.2em', color: 'var(--hu-crimson-bright)' }}>
-              HACKUTSAV &apos;27 – VOLUNTEER COMMAND CENTER
+              HACKUTSAV&apos;27 – VOLUNTEER COMMAND CENTER
             </div>
           </div>
 
@@ -272,7 +272,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
   return (
     <DashboardLayout<VolunteerNavSection>
       brandTitle="HACKCREW"
-      brandSubtitle="HACKUTSAV '27 – VOLUNTEER COMMAND CENTER"
+      brandSubtitle="HACKUTSAV'27 – VOLUNTEER COMMAND CENTER"
       userName={volunteer.name}
       userRole={`${volunteer.id} // ${volunteer.role}`}
       userAvatarUrl={volunteer.avatarUrl}
@@ -596,7 +596,7 @@ export const VolunteerPortal: React.FC<VolunteerPortalProps> = ({
         <MetallicCard
           featured
           title="EVENT SCHEDULE"
-          subtitle="OFFICIAL HACKUTSAV '27 TIMELINE (READ-ONLY)"
+          subtitle="OFFICIAL HACKUTSAV'27 TIMELINE (READ-ONLY)"
           icon={<IconCalendar size={17} color="var(--hu-crimson-bright)" />}
         >
           <div style={{ position: 'relative', paddingLeft: '26px', display: 'flex', flexDirection: 'column', gap: '14px' }}>

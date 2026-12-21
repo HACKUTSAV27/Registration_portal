@@ -333,7 +333,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
               letterSpacing: '0.16em',
             }}
           >
-            HACKUTSAV &apos;27
+            HACKUTSAV&apos;27
           </h1>
           <div style={{ fontSize: '0.68rem', color: '#99969A', letterSpacing: '0.08em' }}>
             {mode === 'login'
@@ -546,7 +546,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
                 >
                   Terms &amp; Conditions
                 </button>{' '}
-                for accessing the HACKUTSAV &apos;27 portal.
+                for accessing the HACKUTSAV&apos;27 portal.
               </span>
             </label>
 
@@ -561,7 +561,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
                   color: '#99969A',
                 }}
               >
-                Use a dedicated HACKUTSAV &apos;27 portal password or official Google OAuth sign-in.
+                Use a dedicated HACKUTSAV&apos;27 portal password or official Google OAuth sign-in.
                 Credentials are verified securely on the portal server for event access.
               </div>
             )}
