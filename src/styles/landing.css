@@ -308,6 +308,11 @@
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.03), rgba(5, 5, 6, 0.72));
 }
 
+.hu-landing .hu-lp-kpi-tile.is-highlight {
+  border-color: var(--lp-line-crimson);
+  background: linear-gradient(155deg, rgba(181, 18, 42, 0.16), rgba(5, 5, 6, 0.8));
+}
+
 .hu-landing .hu-lp-kpi-label {
   font-family: 'Orbitron', sans-serif;
   font-size: 0.54rem;
@@ -323,6 +328,15 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--lp-highlight);
+}
+
+.hu-landing .hu-lp-kpi-caption {
+  font-size: 0.62rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--lp-crimson-bright);
+  margin-top: 4px;
 }
 
 .hu-landing .hu-lp-hero-hud {
@@ -1205,6 +1219,15 @@ html[data-theme='light'] .hu-landing .hu-lp-contact-row,
 html[data-theme='light'] .hu-landing .hu-lp-filter-btn {
   background: rgba(255, 253, 250, 0.88);
   border-color: rgba(24, 21, 24, 0.14);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-kpi-tile.is-highlight {
+  background: linear-gradient(155deg, rgba(181, 18, 42, 0.08), rgba(255, 253, 250, 0.96));
+  border-color: rgba(181, 18, 42, 0.42);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-kpi-caption {
+  color: #b5122a;
 }
 
 html[data-theme='light'] .hu-landing .hu-lp-body-copy,

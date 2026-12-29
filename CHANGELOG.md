@@ -7,6 +7,7 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-29
+- **Landing Hero KPI Tile Update**: Replaced the Hero `ENTRY FEE` overview tile in `PublicLandingPage.tsx` (`src/styles/landing.css`) with a crimson-accented `SPRINT · TOP PRIZE` highlight (`24 HRS – ₹24,000` / `24 hours - 24 thousand rupees`) and removed unused `feeText`; the dedicated `#pricing` Ticket Ladder section below remains unchanged.
 - **Updated Fee Structure (`Solo ₹1,000` / `Duo ₹1,000` / `Trio ₹1,500` / `Squad ₹1,600`) & Interactive Pricing Simulator**:
   - Updated `src/utils/teamPricing.ts` (`1` → `₹1,000`, `2` → `₹1,000`, `3` → `₹1,500`, `4` → `₹1,600`), automatically syncing backend dashboard payloads, `POST /api/payment/submit`, UPI QR codes, and PDF e-receipts.
   - Upgraded the `#pricing` section on `PublicLandingPage.tsx` (`src/styles/landing.css`) with an interactive **Squad Savings Simulator** (`1–4` tabs, animated per-head comparison bars `₹1,000 → ₹500 → ₹400/head`, live readout & CTA, synced with 4 clickable tier cards).

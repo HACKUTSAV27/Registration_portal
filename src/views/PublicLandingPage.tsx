@@ -315,8 +315,6 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
     aboutPageConfig.prizes.second.amount +
     aboutPageConfig.prizes.third.amount;
 
-  const feeText = 'DUO ₹1,000 · 4 FOR ₹1,600';
-
   const venueLabel =
     eventConfig?.venue ||
     `${aboutPageConfig.venue.name}, ${aboutPageConfig.venue.addressLines.join(', ')}`;
@@ -484,11 +482,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     <div className="hu-lp-kpi-label">SQUAD LIMIT</div>
                     <div className="hu-lp-kpi-value">1 – 4 MEMBERS</div>
                   </div>
-                  <div className="hu-lp-kpi-tile">
-                    <div className="hu-lp-kpi-label">ENTRY FEE</div>
-                    <div className="hu-lp-kpi-value">FROM ₹400 / HEAD</div>
-                    <div style={{ fontSize: '0.62rem', color: 'var(--lp-crimson-bright)', marginTop: '3px', fontWeight: 700 }}>
-                      {feeText}
+                  <div className="hu-lp-kpi-tile is-highlight">
+                    <div className="hu-lp-kpi-label">SPRINT · TOP PRIZE</div>
+                    <div className="hu-lp-kpi-value">24 HRS – ₹24,000</div>
+                    <div className="hu-lp-kpi-caption">
+                      24 hours - 24 thousand rupees
                     </div>
                   </div>
                   <div className="hu-lp-kpi-tile">
