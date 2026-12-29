@@ -47,6 +47,7 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = ({
 
   return (
     <span
+      className={`hu-status-pill hu-status-pill--${tone}`}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

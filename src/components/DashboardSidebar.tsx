@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import {
   IconAnnouncements,
@@ -57,6 +57,16 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onCloseMobile,
 }) => {
   const { isLight } = useTheme();
+
+  // Lock background page scroll while mobile slide-out drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
   const renderSidebarBody = (isDrawer: boolean) => (
     <nav
       aria-label="Participant navigation"

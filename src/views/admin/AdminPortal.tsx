@@ -189,7 +189,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (!authAdmin) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
-        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+        <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', left: '14px', zIndex: 45 }}>
+          <MetallicButton size="sm" variant="secondary" onClick={() => onNavigateRoute('/')}>
+            ← HOME
+          </MetallicButton>
+        </div>
+        <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', right: '14px', zIndex: 45 }}>
           <ThemeToggleButton compact />
         </div>
         <MetallicCard featured style={{ maxWidth: '440px', width: '100%', padding: '28px 24px' }}>
@@ -251,7 +256,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (mustChangePassword || !data) {
     return (
       <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px' }}>
-        <div style={{ position: 'fixed', top: '16px', right: '18px', zIndex: 45 }}>
+        <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', left: '14px', zIndex: 45 }}>
+          <MetallicButton size="sm" variant="secondary" onClick={() => onNavigateRoute('/')}>
+            ← HOME
+          </MetallicButton>
+        </div>
+        <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', right: '14px', zIndex: 45 }}>
           <ThemeToggleButton compact />
         </div>
         <MetallicCard

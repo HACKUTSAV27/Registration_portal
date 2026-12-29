@@ -21,7 +21,6 @@
   color: var(--lp-cream);
   background: var(--lp-obsidian);
   font-family: 'DM Sans', 'Orbitron', system-ui, sans-serif;
-  scroll-behavior: smooth;
   isolation: isolate;
 }
 
@@ -358,7 +357,7 @@
 .hu-landing .hu-lp-section {
   padding: 72px 0;
   border-top: 1px solid var(--lp-line);
-  scroll-margin-top: 76px;
+  scroll-margin-top: 88px;
 }
 
 .hu-landing .hu-lp-section-head {
@@ -851,7 +850,7 @@
 
   .hu-landing .hu-lp-section {
     padding: 44px 0;
-    scroll-margin-top: 64px;
+    scroll-margin-top: 74px;
   }
 
   .hu-landing .hu-lp-section-head {

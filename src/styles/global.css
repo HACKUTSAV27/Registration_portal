@@ -6,6 +6,23 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+@media (max-width: 767px) {
+  html {
+    scroll-padding-top: 74px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -834,24 +851,37 @@ html[data-theme='light'] .hu-select option {
   color: #171417;
 }
 
+html[data-theme='light'] .hu-btn--primary,
+html[data-theme='light'] .hu-btn--primary span,
+html[data-theme='light'] .hu-btn--primary svg {
+  color: #ffffff !important;
+}
+
 html[data-theme='light'] .hu-btn--primary {
   background: linear-gradient(135deg, #e11d38 0%, #b5122a 54%, #7a0c1d 100%) !important;
-  color: #ffffff !important;
   border-color: rgba(122, 12, 29, 0.45) !important;
   box-shadow: 0 6px 18px -6px rgba(181, 18, 42, 0.48) !important;
 }
 
+html[data-theme='light'] .hu-btn--secondary,
+html[data-theme='light'] .hu-btn--secondary span {
+  color: #1f1b1f !important;
+}
+
 html[data-theme='light'] .hu-btn--secondary {
   background: #ffffff !important;
-  color: #1f1b1f !important;
   border-color: rgba(181, 18, 42, 0.42) !important;
   box-shadow: 0 2px 8px rgba(32, 14, 18, 0.06) !important;
 }
 
+html[data-theme='light'] .hu-btn--ghost,
+html[data-theme='light'] .hu-btn--ghost span {
+  color: #3f383e !important;
+}
+
 html[data-theme='light'] .hu-btn--ghost {
-  background: rgba(24, 21, 24, 0.04) !important;
-  color: #4a4349 !important;
-  border-color: rgba(24, 21, 24, 0.2) !important;
+  background: rgba(24, 21, 24, 0.05) !important;
+  border-color: rgba(24, 21, 24, 0.22) !important;
 }
 
 html[data-theme='light'] .hu-header-bar {
@@ -933,7 +963,32 @@ html[data-theme='light'] .hu-header-countdown__label {
   color: #b5122a;
 }
 
-/* Readable light-mode safeguard for hardcoded light inline text inside dashboard cards */
+/* Status indicator high-contrast Light Mode variants */
+html[data-theme='light'] .hu-status-pill--confirmed {
+  color: #166534 !important;
+  background: rgba(21, 128, 61, 0.1) !important;
+  border-color: rgba(21, 128, 61, 0.45) !important;
+}
+
+html[data-theme='light'] .hu-status-pill--active {
+  color: #9f1239 !important;
+  background: rgba(181, 18, 42, 0.1) !important;
+  border-color: rgba(181, 18, 42, 0.48) !important;
+}
+
+html[data-theme='light'] .hu-status-pill--pending {
+  color: #92400e !important;
+  background: rgba(180, 83, 9, 0.1) !important;
+  border-color: rgba(180, 83, 9, 0.48) !important;
+}
+
+html[data-theme='light'] .hu-status-pill--rejected {
+  color: #b91c1c !important;
+  background: rgba(220, 38, 38, 0.1) !important;
+  border-color: rgba(220, 38, 38, 0.52) !important;
+}
+
+/* Readable light-mode safeguard for hardcoded light inline text (never overrides buttons/badges/status pills) */
 html[data-theme='light'] .hu-card h1,
 html[data-theme='light'] .hu-card h2,
 html[data-theme='light'] .hu-card h3,
@@ -942,19 +997,38 @@ html[data-theme='light'] .hu-card strong {
   color: #171417;
 }
 
-html[data-theme='light'] .hu-card [style*='color: rgb(216, 210, 197)'],
-html[data-theme='light'] .hu-card [style*='color: rgb(243, 239, 232)'],
-html[data-theme='light'] .hu-card [style*='color: rgb(226, 232, 240)'],
-html[data-theme='light'] .hu-card [style*='color: rgba(216, 210, 197'],
-html[data-theme='light'] .hu-card [style*='color: #D8D2C5'],
-html[data-theme='light'] .hu-card [style*='color: #F3EFE8'] {
+html[data-theme='light'] .hu-card [style*='color: rgb(216, 210, 197)']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: rgb(243, 239, 232)']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: rgb(226, 232, 240)']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: rgba(216, 210, 197']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: #D8D2C5']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: #F3EFE8']:not(.hu-btn):not(.hu-btn *):not(.hu-badge-accent):not(.hu-status-pill) {
   color: #1f1b1f !important;
 }
 
-html[data-theme='light'] .hu-card [style*='color: rgb(153, 150, 154)'],
-html[data-theme='light'] .hu-card [style*='color: rgb(203, 196, 184)'],
-html[data-theme='light'] .hu-card [style*='color: #99969A'] {
+html[data-theme='light'] .hu-card [style*='color: rgb(153, 150, 154)']:not(.hu-btn):not(.hu-btn *):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: rgb(203, 196, 184)']:not(.hu-btn):not(.hu-btn *):not(.hu-status-pill),
+html[data-theme='light'] .hu-card [style*='color: #99969A']:not(.hu-btn):not(.hu-btn *):not(.hu-status-pill) {
   color: #544d53 !important;
+}
+
+/* Darken pale pastel feedback/alert text in Light Mode for WCAG legibility */
+html[data-theme='light'] [style*='color: rgb(252, 165, 165)'],
+html[data-theme='light'] [style*='color: #FCA5A5'],
+html[data-theme='light'] [style*='color: #fca5a5'] {
+  color: #b91c1c !important;
+}
+
+html[data-theme='light'] [style*='color: rgb(134, 239, 172)'],
+html[data-theme='light'] [style*='color: rgb(74, 222, 128)'],
+html[data-theme='light'] [style*='color: #86efac'],
+html[data-theme='light'] [style*='color: #4ade80'] {
+  color: #15803d !important;
+}
+
+html[data-theme='light'] [style*='color: rgb(229, 169, 60)'],
+html[data-theme='light'] [style*='color: #E5A93C'] {
+  color: #b45309 !important;
 }
 
 html[data-theme='light'] .hu-header-bar [style*='color: rgb(216, 210, 197)'],

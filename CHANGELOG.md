@@ -6,6 +6,17 @@ All tracked changes made to the project from this point forward.
 
 ## [Unreleased]
 
+### 2026-12-29
+- **Scroll Behavior, Back-to-Top, Fixed-Header Offsets & Route/Tab Resets**:
+  - Added `src/utils/scroll.ts` (`scrollPageToTop`, `scrollToSectionById`) clearing stale `#section` hashes and reliably reaching `y = 0` even when smooth scrolling stalls or collides with fixed/sticky reflows.
+  - Updated **Back to Top** and brand links across `PublicLandingPage.tsx` and `EventDetailsPage.tsx` (fixing `href="#top"` stopping beneath the `82px` top padding), and replaced `scrollIntoView` with dynamic fixed-header-aware offset scrolling.
+  - Reset scroll position cleanly to top (`y = 0`) on route transitions (`navigateRoute` in `src/App.tsx`) and dashboard tab switches (`DashboardLayout.tsx` across Participant, Volunteer, and Admin portals), and locked background body scroll when the mobile navigation drawer opens (`DashboardSidebar.tsx`).
+  - Added `scroll-padding-top` and `prefers-reduced-motion`-safe `scroll-behavior: smooth` on `html` (`global.css`), removed duplicate `scroll-behavior` on `.hu-landing`, and corrected `scroll-margin-top` offsets in `landing.css` and `event-details.css`.
+- **Light Mode Button/Element Contrast Fixes & Back-to-Home Navigation on Login Pages**:
+  - Fixed primary crimson buttons (`.hu-btn--primary`) showing black text in Light Mode by excluding `.hu-btn`, `.hu-badge-accent`, and `.hu-status-pill` from the `.hu-card` inline-text darkening safeguard in `src/styles/global.css` and enforcing crisp `#ffffff` button/icon text.
+  - Added high-contrast Light Mode variants for `StatusIndicator` pills (`hu-status-pill--confirmed/active/pending/rejected`), darkened pale pastel feedback/alert text (`#FCA5A5`, `#86efac`, `#4ade80`, `#E5A93C`), and fixed remaining muted/light labels, `.pending-pill`, and `.top-cta` colors inside `src/styles/event-details.css`.
+  - Added a top-left **`← HOME`** button (safe-area padded) on `GatewayAuthView.tsx` (`/login`), `AdminPortal.tsx` (`/admin/login` & password reset), and `VolunteerPortal.tsx` (`/volunteer` login).
+
 ### 2026-12-21
 - **Official Brand Logo & Cinematic Animated Loading Screen**:
   - Copied `logo1.jpeg` (`public/brand/logo-light.jpeg`), `logo2.jpeg` (`public/brand/logo-dark.jpeg`), and `loading animation.mp4` (`public/brand/loading-animation.mp4`) into `public/brand/` and updated `index.html` favicons.

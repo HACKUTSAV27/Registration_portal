@@ -8,6 +8,7 @@ import {
 } from './DashboardSidebar';
 import { IconMenu } from './HudIcons';
 import { NotificationPanel } from './NotificationPanel';
+import { scrollPageToTop } from '../utils/scroll';
 
 export interface DashboardLayoutProps<T extends string = string> {
   participant?: Participant;
@@ -60,6 +61,11 @@ export function DashboardLayout<T extends string = string>({
 
   const unreadCount = announcements.filter((a) => !a.read).length;
 
+  const handleSelectNav = (next: T) => {
+    onSelectNav(next);
+    scrollPageToTop('auto');
+  };
+
   return (
     <div
       style={{
@@ -104,7 +110,7 @@ export function DashboardLayout<T extends string = string>({
           navItems={navItems}
           sectionTitle={sectionTitle}
           mobileOpen={mobileMenuOpen}
-          onSelectNav={(nav) => onSelectNav(nav as T)}
+          onSelectNav={(nav) => handleSelectNav(nav as T)}
           onLogout={onLogout}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
@@ -132,7 +138,7 @@ export function DashboardLayout<T extends string = string>({
               type="button"
               className={`hu-mobile-bottom-nav__btn ${isActive ? 'is-active' : ''}`}
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSelectNav(item.id as T)}
+              onClick={() => handleSelectNav(item.id as T)}
             >
               <span className="hu-mobile-bottom-nav__icon">
                 {item.icon(isActive ? 'var(--hu-crimson-bright)' : 'currentColor')}

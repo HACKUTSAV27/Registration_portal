@@ -7,6 +7,7 @@ import { MetallicCard } from '../components/MetallicCard';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { aboutPageConfig } from '../config/aboutPage.config';
 import { api, type PublicHomePayload } from '../services/api';
+import { scrollPageToTop, scrollToSectionById } from '../utils/scroll';
 import '../styles/landing.css';
 import type { OrganizerContact, ScheduleItem, SharedEventTimer } from '../types/dashboard';
 
@@ -323,7 +324,9 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   const scrollTo = (id: string) => {
     setActiveNav(id);
     setMobileMenuOpen(false);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const header = document.querySelector<HTMLElement>('.hu-lp-header');
+    const offset = (header?.offsetHeight ?? 76) + 8;
+    scrollToSectionById(id, offset);
   };
 
   const primaryAction = authenticated ? onGoPortal : onGoLogin;
@@ -344,7 +347,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             <button
               type="button"
               className="hu-lp-brand"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              onClick={() => scrollPageToTop('smooth')}
             >
               <HackUtsavLogo size={34} />
               <div className="hu-lp-brand-text">
@@ -1008,7 +1011,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               <MetallicButton
                 size="sm"
                 variant="secondary"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => scrollPageToTop('smooth')}
               >
                 BACK TO TOP ↑
               </MetallicButton>

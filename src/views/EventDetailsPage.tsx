@@ -3,6 +3,7 @@ import { GlobalBackground } from '../components/GlobalBackground';
 import { HackUtsavLogo } from '../components/HudIcons';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { api, type PublicHomePayload } from '../services/api';
+import { scrollPageToTop, scrollToSectionById } from '../utils/scroll';
 import '../styles/event-details.css';
 
 export interface EventDetailsPageProps {
@@ -131,7 +132,9 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
   const goToSection = (id: SectionId) => {
     setActiveSection(id)
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const header = rootRef.current?.querySelector<HTMLElement>('.topbar')
+    const offset = embedded ? 86 : (header?.offsetHeight ?? 82) + 8
+    scrollToSectionById(id, offset)
   }
 
   return (
@@ -147,9 +150,11 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
           href="#top"
           aria-label="HACKUTSAV home"
           onClick={(e) => {
+            e.preventDefault()
             if (onBackHome) {
-              e.preventDefault()
               onBackHome()
+            } else {
+              scrollPageToTop('smooth')
             }
           }}
         >
@@ -475,7 +480,27 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
       </section>
 
       <footer className="footer">
-        <div className="footer-top"><a className="brand" href="#top"><HackUtsavLogo size={32} /><span className="brand-name">HACKUTSAV<span>'27</span></span></a><p>IDEAS INTO IMPACT.<br />BUILD THE NEXT ERA.</p><button className="back-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} type="button">BACK TO TOP ↑</button></div>
+        <div className="footer-top">
+          <a
+            className="brand"
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollPageToTop('smooth');
+            }}
+          >
+            <HackUtsavLogo size={32} />
+            <span className="brand-name">HACKUTSAV<span>'27</span></span>
+          </a>
+          <p>IDEAS INTO IMPACT.<br />BUILD THE NEXT ERA.</p>
+          <button
+            className="back-top"
+            onClick={() => scrollPageToTop('smooth')}
+            type="button"
+          >
+            BACK TO TOP ↑
+          </button>
+        </div>
         <div className="footer-bottom"><span>© 2027 HACKUTSAV. EVENT DETAILS.</span><span>DESIGNED FOR THE NEXT ERA <b>✳</b></span></div>
       </footer>
     </main>

@@ -5,6 +5,7 @@ import { LoadingScreen } from './components/LoadingScreen';
 import { MetallicButton } from './components/MetallicButton';
 import { MetallicCard } from './components/MetallicCard';
 import { api, type RegisterParticipantPayload } from './services/api';
+import { scrollPageToTop } from './utils/scroll';
 import type {
   DashboardPayload,
   GatewayAccountInfo,
@@ -104,6 +105,7 @@ export const App: React.FC = () => {
       window.history.pushState({}, '', nextPath);
     }
     setRoutePath(nextPath);
+    scrollPageToTop('auto');
   };
 
   useEffect(() => {
@@ -376,6 +378,7 @@ export const App: React.FC = () => {
       <>
         <GlobalBackground />
         <GatewayAuthView
+          onBackHome={() => navigateRoute('/')}
           onLogin={async (payload) => {
             const res = await api.gatewayLogin(payload);
             completeGatewayAuth(res);

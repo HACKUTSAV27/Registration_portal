@@ -47,6 +47,7 @@ export interface GatewayAuthViewProps {
     acceptedTerms: boolean;
     portalRole: PortalLoginRole;
   }) => Promise<void>;
+  onBackHome?: () => void;
 }
 
 const GoogleGIcon: React.FC = () => (
@@ -79,6 +80,7 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
   onLogin,
   onSignup,
   onGoogleAuth,
+  onBackHome,
 }) => {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [portalRole, setPortalRole] = useState<PortalLoginRole>('participant');
@@ -291,6 +293,13 @@ export const GatewayAuthView: React.FC<GatewayAuthViewProps> = ({
         padding: 'calc(64px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))',
       }}
     >
+      {onBackHome && (
+        <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', left: '14px', zIndex: 45 }}>
+          <MetallicButton size="sm" variant="secondary" onClick={onBackHome}>
+            ← HOME
+          </MetallicButton>
+        </div>
+      )}
       <div style={{ position: 'fixed', top: 'max(14px, env(safe-area-inset-top))', right: '14px', zIndex: 45 }}>
         <ThemeToggleButton compact />
       </div>
