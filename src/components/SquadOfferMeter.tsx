@@ -13,14 +13,23 @@ export interface SquadOfferMeterProps {
 
 /**
  * 4-Slot Squad Offer Progress Meter
- * Motivates 1–3 member teams to invite a 4th member for the ₹1,600 bundle (₹400 saved),
- * and celebrates unlocked savings once all 4 slots are filled.
+ * Highlights the new pricing ladder:
+ * - 1 (Solo): ₹1,000 -> add a 2nd member for ₹0 extra!
+ * - 2 (Duo): ₹1,000 (2-for-1 partner deal active!)
+ * - 3 (Trio): ₹1,500 -> add a 4th member for just +₹100!
+ * - 4 (Full Squad): ₹1,600 (₹400/head, 60% off solo rate!)
  */
 export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, style }) => {
   const breakdown = getTeamFeeBreakdown(memberCount);
-  const remaining = Math.max(0, MAX_TEAM_MEMBERS - breakdown.memberCount);
   const unlocked = breakdown.isFullTeamDiscount;
-  const perHead = Math.round(breakdown.totalAmount / breakdown.memberCount);
+  const accentLabel =
+    breakdown.memberCount === 4
+      ? '✦ FULL-SQUAD OFFER UNLOCKED'
+      : breakdown.memberCount === 3
+      ? '◆ JUST +₹100 FOR 4TH MEMBER'
+      : breakdown.memberCount === 2
+      ? '◆ 2-FOR-1 PARTNER DEAL ACTIVE'
+      : '◆ BRING A PARTNER FOR ₹0 EXTRA';
 
   return (
     <div
@@ -29,7 +38,7 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
         background: unlocked ? 'rgba(74, 222, 128, 0.08)' : 'var(--hu-panel-active-bg)',
         border: unlocked
           ? '1px solid var(--hu-status-confirmed-border)'
-          : '1px solid rgba(var(--hu-accent-rgb), 0.4)',
+          : '1px solid rgba(var(--hu-accent-rgb), 0.42)',
         display: 'flex',
         flexDirection: 'column',
         gap: '10px',
@@ -57,7 +66,7 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
             textTransform: 'uppercase',
           }}
         >
-          <span>{unlocked ? '✦ FULL-SQUAD OFFER UNLOCKED' : '◆ SQUAD BUNDLE OFFER'}</span>
+          <span>{accentLabel}</span>
         </div>
 
         <div
@@ -66,7 +75,7 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
             display: 'inline-flex',
             alignItems: 'baseline',
             gap: '8px',
-            fontSize: '0.78rem',
+            fontSize: '0.82rem',
             fontWeight: 800,
           }}
         >
@@ -85,7 +94,7 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
             ₹{breakdown.totalAmount}
           </span>
           <span style={{ fontSize: '0.6rem', color: 'var(--hu-muted-silver)', fontWeight: 600 }}>
-            (₹{perHead}/HEAD)
+            (₹{breakdown.perHeadAmount}/HEAD)
           </span>
         </div>
       </div>
@@ -111,9 +120,7 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
                     ? 'var(--hu-status-confirmed)'
                     : 'linear-gradient(90deg, var(--hu-crimson) 0%, var(--hu-crimson-bright) 100%)'
                   : 'var(--hu-well-bg)',
-                border: filled
-                  ? 'none'
-                  : '1px dashed rgba(var(--hu-accent-rgb), 0.42)',
+                border: filled ? 'none' : '1px dashed rgba(var(--hu-accent-rgb), 0.42)',
                 boxShadow: filled
                   ? unlocked
                     ? '0 0 10px rgba(74, 222, 128, 0.35)'
@@ -128,20 +135,38 @@ export const SquadOfferMeter: React.FC<SquadOfferMeterProps> = ({ memberCount, s
 
       <div
         style={{
-          fontSize: '0.68rem',
+          fontSize: '0.69rem',
           lineHeight: 1.5,
           color: 'var(--hu-cream-silver)',
         }}
       >
-        {unlocked ? (
+        {breakdown.memberCount === 1 && (
           <>
-            You saved <strong style={{ color: 'var(--hu-status-confirmed)' }}>₹{breakdown.discountAmount}</strong> with a full team of 4 — pay just <strong>₹{FULL_TEAM_DISCOUNT_FEE} total</strong> (₹400 per member).
+            Solo is <strong>₹1,000</strong> — add a <strong>2nd teammate for ₹0 extra</strong> (drops to{' '}
+            <strong>₹500/head</strong>), or build a squad of 4 for just{' '}
+            <strong style={{ color: 'var(--hu-crimson-bright)' }}>₹400/head</strong>.
           </>
-        ) : (
+        )}
+        {breakdown.memberCount === 2 && (
           <>
-            Add <strong>{remaining} more {remaining === 1 ? 'member' : 'members'}</strong> to unlock the{' '}
-            <strong style={{ color: 'var(--hu-crimson-bright)' }}>₹{FULL_TEAM_DISCOUNT_FEE} Full-Team Bundle</strong>{' '}
-            (save <strong>₹400</strong> — drops from ₹500 to <strong>₹400/member</strong>).
+            Your 2nd member joined <strong style={{ color: 'var(--hu-crimson-bright)' }}>FREE vs Solo</strong>{' '}
+            (<strong>₹500/head</strong>). Add 2 more to unlock the{' '}
+            <strong>₹{FULL_TEAM_DISCOUNT_FEE} Full-Squad Bundle</strong> (<strong>₹400/head</strong>).
+          </>
+        )}
+        {breakdown.memberCount === 3 && (
+          <>
+            Add a <strong>4th member for just +₹100 more</strong> (₹1,500 →{' '}
+            <strong style={{ color: 'var(--hu-crimson-bright)' }}>₹{FULL_TEAM_DISCOUNT_FEE}</strong>) and cut
+            everyone&apos;s share down to <strong>₹400/head</strong>!
+          </>
+        )}
+        {breakdown.memberCount === 4 && (
+          <>
+            You&apos;re paying <strong style={{ color: 'var(--hu-status-confirmed)' }}>₹400/head</strong>{' '}
+            (<strong>{breakdown.discountPercentVsSolo}% less</strong> than Solo) — saved{' '}
+            <strong style={{ color: 'var(--hu-status-confirmed)' }}>₹{breakdown.discountAmount}</strong> off
+            standard team pricing!
           </>
         )}
       </div>

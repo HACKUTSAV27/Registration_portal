@@ -7,6 +7,10 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-29
+- **Updated Fee Structure (`Solo ₹1,000` / `Duo ₹1,000` / `Trio ₹1,500` / `Squad ₹1,600`) & Interactive Pricing Simulator**:
+  - Updated `src/utils/teamPricing.ts` (`1` → `₹1,000`, `2` → `₹1,000`, `3` → `₹1,500`, `4` → `₹1,600`), automatically syncing backend dashboard payloads, `POST /api/payment/submit`, UPI QR codes, and PDF e-receipts.
+  - Upgraded the `#pricing` section on `PublicLandingPage.tsx` (`src/styles/landing.css`) with an interactive **Squad Savings Simulator** (`1–4` tabs, animated per-head comparison bars `₹1,000 → ₹500 → ₹400/head`, live readout & CTA, synced with 4 clickable tier cards).
+  - Upgraded `<SquadOfferMeter />` (`src/components/SquadOfferMeter.tsx`) with tailored step-by-step upgrade nudges (`+1 FREE`, `2-FOR-1 ACTIVE`, `+₹100 → 4TH MEMBER`, `60% OFF/HEAD`).
 - **Scroll Behavior, Back-to-Top, Fixed-Header Offsets & Route/Tab Resets**:
   - Added `src/utils/scroll.ts` (`scrollPageToTop`, `scrollToSectionById`) clearing stale `#section` hashes and reliably reaching `y = 0` even when smooth scrolling stalls or collides with fixed/sticky reflows.
   - Updated **Back to Top** and brand links across `PublicLandingPage.tsx` and `EventDetailsPage.tsx` (fixing `href="#top"` stopping beneath the `82px` top padding), and replaced `scrollIntoView` with dynamic fixed-header-aware offset scrolling.

@@ -427,35 +427,285 @@
   background: var(--lp-crimson);
   color: #ffffff;
   font-family: 'Orbitron', sans-serif;
-  font-size: 0.52rem;
+  font-size: 0.54rem;
   font-weight: 800;
   letter-spacing: 0.12em;
 }
 
-.hu-landing .hu-lp-tier-price-row {
+.hu-landing .hu-lp-ladder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.85fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.hu-landing .hu-lp-ladder {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.hu-landing .hu-lp-ladder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--lp-line);
+  background: var(--lp-surface);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.hu-landing .hu-lp-ladder-row:hover {
+  border-color: var(--lp-line-crimson);
+  transform: translateX(3px);
+}
+
+.hu-landing .hu-lp-ladder-row.is-perk {
+  border-color: rgba(var(--hu-accent-rgb), 0.36);
+}
+
+.hu-landing .hu-lp-ladder-row.is-best {
+  border-color: var(--lp-crimson-bright);
+  background: var(--hu-panel-active-bg);
+  box-shadow: 0 0 26px rgba(var(--hu-accent-rgb), 0.18);
+}
+
+.hu-landing .hu-lp-ladder-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.hu-landing .hu-lp-ladder-num {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--lp-line-crimson);
+  background: var(--hu-well-bg);
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--lp-crimson-bright);
+}
+
+.hu-landing .hu-lp-ladder-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--lp-highlight);
+}
+
+.hu-landing .hu-lp-ladder-tag {
+  font-style: normal;
+  padding: 2px 7px;
+  font-size: 0.5rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  background: rgba(var(--hu-accent-deep-rgb), 0.16);
+  border: 1px solid rgba(var(--hu-accent-rgb), 0.42);
+  color: var(--lp-crimson-bright);
+}
+
+.hu-landing .hu-lp-ladder-tag.is-best {
+  background: var(--lp-crimson);
+  border-color: var(--lp-crimson-bright);
+  color: #ffffff;
+}
+
+.hu-landing .hu-lp-ladder-cap {
+  margin-top: 3px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.56rem;
+  letter-spacing: 0.12em;
+  color: var(--lp-muted);
+}
+
+.hu-landing .hu-lp-ladder-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.hu-landing .hu-lp-ladder-price strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.32rem;
+  font-weight: 900;
+  color: var(--lp-highlight);
+  line-height: 1.1;
+}
+
+.hu-landing .hu-lp-ladder-row.is-best .hu-lp-ladder-price strong {
+  color: var(--lp-crimson-bright);
+}
+
+.hu-landing .hu-lp-ladder-price span:not(.hu-lp-tier-strike) {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  color: var(--lp-muted);
+}
+
+.hu-landing .hu-lp-ladder-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 28px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.54rem;
+  letter-spacing: 0.1em;
+  color: var(--lp-muted);
+}
+
+.hu-landing .hu-lp-ladder-step span {
+  color: var(--lp-crimson-bright);
+  font-weight: 900;
+}
+
+.hu-landing .hu-lp-ladder-step.is-highlight b {
+  color: var(--hu-status-confirmed);
+}
+
+/* Perforated Spotlight Squad Pass */
+.hu-landing .hu-lp-pass-ticket {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1.5px solid var(--lp-crimson-bright);
+  background: var(--lp-surface-strong);
+  box-shadow: 0 22px 44px -18px rgba(0, 0, 0, 0.45), 0 0 32px -12px rgba(var(--hu-accent-rgb), 0.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.hu-landing .hu-lp-pass-top {
+  padding: 26px 24px 20px;
+}
+
+.hu-landing .hu-lp-pass-kicker {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  color: var(--lp-muted);
+  margin-bottom: 12px;
+}
+
+.hu-landing .hu-lp-pass-big {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  color: var(--lp-highlight);
+}
+
+.hu-landing .hu-lp-pass-currency {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--lp-crimson-bright);
+}
+
+.hu-landing .hu-lp-pass-big strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: clamp(3rem, 5vw, 3.8rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.hu-landing .hu-lp-pass-unit {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--lp-muted);
+}
+
+.hu-landing .hu-lp-pass-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.88rem;
+  color: var(--lp-highlight);
+}
+
+.hu-landing .hu-lp-pass-divider {
+  position: relative;
+  height: 20px;
+  display: flex;
+  align-items: center;
+}
+
+.hu-landing .hu-lp-pass-perf {
+  width: 100%;
+  border-top: 1.5px dashed rgba(var(--hu-accent-rgb), 0.45);
+}
+
+.hu-landing .hu-lp-pass-notch {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--hu-obsidian);
+  border: 1.5px solid var(--lp-crimson-bright);
+}
+
+.hu-landing .hu-lp-pass-notch.is-left {
+  left: -11px;
+}
+
+.hu-landing .hu-lp-pass-notch.is-right {
+  right: -11px;
+}
+
+.hu-landing .hu-lp-pass-bottom {
+  padding: 18px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.hu-landing .hu-lp-pass-perks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--lp-cream);
+}
+
+.hu-landing .hu-lp-pass-perks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.hu-landing .hu-lp-pass-perks li span:first-child {
+  color: var(--hu-status-confirmed);
+  font-weight: 900;
+  flex-shrink: 0;
 }
 
 .hu-landing .hu-lp-tier-strike {
   font-family: 'Orbitron', sans-serif;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--lp-muted);
   text-decoration: line-through;
-}
-
-.hu-landing .hu-lp-tier-price {
-  font-family: 'Orbitron', sans-serif;
-  font-size: clamp(1.45rem, 2.2vw, 1.9rem);
-  font-weight: 900;
-  color: var(--lp-highlight);
-}
-
-.hu-landing .hu-lp-tier-price.is-featured {
-  color: var(--lp-crimson-bright);
 }
 
 .hu-landing .hu-lp-grid-2 {
@@ -760,6 +1010,13 @@
   }
 }
 
+@media (max-width: 900px) {
+  .hu-landing .hu-lp-ladder-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
 @media (max-width: 720px) {
   .hu-landing .hu-lp-content {
     padding-top: calc(64px + env(safe-area-inset-top));
@@ -986,4 +1243,8 @@ html[data-theme='light'] .hu-landing .hu-lp-venue-badge {
   background: rgba(255, 253, 250, 0.9);
   color: #171417;
   border-color: rgba(181, 18, 42, 0.32);
+}
+
+html[data-theme='light'] .hu-landing .hu-lp-pass-notch {
+  background: #f3efe9;
 }
