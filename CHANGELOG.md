@@ -6,7 +6,16 @@ All tracked changes made to the project from this point forward.
 
 ## [Unreleased]
 
+### 2026-12-30
+- **Streamlined `PaymentView.tsx` (Razorpay-First)**: Removed duplicate status/summary cards, env-var/developer copy, the `TEST MODE` badge/banner, redundant manual UPI/UTR sections when Razorpay is active, the duplicate E-Receipt preview card, and empty/superseded `order_*` draft rows from Payment History (1,118 → ~520 lines). Paid teams see one clean **PAYMENT CONFIRMED** card with receipt QR and **Download E-Receipt** / **View Gate Pass** actions; unpaid teams see one clean **REGISTRATION PAYMENT** card with fee breakdown, `PAY ₹… →` CTA, and `<SquadOfferMeter />` (manual UPI/UTR fallback renders only when Razorpay is disabled).
+
 ### 2026-12-29
+- **Razorpay Checkout Integration (Test & Live Mode Ready)**:
+  - Added server helper `server/lib/razorpay.ts` using Razorpay Orders/Payments REST APIs (`fetch`) and constant-time HMAC-SHA256 verification (`crypto.timingSafeEqual`) with zero extra npm dependencies.
+  - Added `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and optional `RAZORPAY_WEBHOOK_SECRET` in `server/config/env.ts`, plus raw webhook body capture in `server/index.ts`, rate limiter `razorpayOrderLimiter`, and Razorpay Checkout CSP allowlist in `server/middleware/security.ts`.
+  - Added `GET /api/payment/razorpay/config`, `POST /api/payment/razorpay/order`, `POST /api/payment/razorpay/verify`, and `POST /api/payment/razorpay/webhook` in `server/routes/participant.ts` — automatically enforcing team leader role, authoritative tiered team fees (`1–4` members), order binding, API amount/status cross-check, idempotency, `teams.registration_status = 'Confirmed'`, `payment_audit_logs`, and SSE broadcasts.
+  - Added `src/utils/razorpay.ts`, API client methods in `src/services/api.ts`, and the **Pay Online — Razorpay Checkout** card in `src/views/PaymentView.tsx` (with `TEST MODE` indicator, retryable checkout, and instant dashboard refresh in `src/App.tsx`). Manual UPI/UTR submission remains available as a fallback and ignores pending `order_*` drafts.
+- **SSE `/api/events` Proxy & Connection Lifecycle Fix**: Added a dedicated `/api/events` proxy rule in `vite.config.ts` (`timeout: 0`, `proxyTimeout: 0`, keep-alive/no-buffer headers, clean `ECONNRESET`/`ECONNABORTED` handling) and hardened `server/lib/sse.ts` (`setTimeout(0)`, `setNoDelay(true)`, `setKeepAlive(true)`, `res.on('close'/'error')` & `req.on('aborted')` cleanup, dead-socket pruning).
 - **Landing Hero KPI Tile Update**: Replaced the Hero `ENTRY FEE` overview tile in `PublicLandingPage.tsx` (`src/styles/landing.css`) with a crimson-accented `SPRINT · TOP PRIZE` highlight (`24 HRS – ₹24,000` / `24 hours - 24 thousand rupees`) and removed unused `feeText`; the dedicated `#pricing` Ticket Ladder section below remains unchanged.
 - **Updated Fee Structure (`Solo ₹1,000` / `Duo ₹1,000` / `Trio ₹1,500` / `Squad ₹1,600`) & Interactive Pricing Simulator**:
   - Updated `src/utils/teamPricing.ts` (`1` → `₹1,000`, `2` → `₹1,000`, `3` → `₹1,500`, `4` → `₹1,600`), automatically syncing backend dashboard payloads, `POST /api/payment/submit`, UPI QR codes, and PDF e-receipts.

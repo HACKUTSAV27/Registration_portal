@@ -1,29 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  HackUtsavLogo,
-  IconCalendar,
-  IconPayment,
-  IconShield,
-  IconTicket,
-} from '../components/HudIcons';
+import { IconPayment, IconShield } from '../components/HudIcons';
 import { MetallicButton } from '../components/MetallicButton';
 import { MetallicCard } from '../components/MetallicCard';
 import { QRCodeMatrix } from '../components/QRCodeMatrix';
-import { StatusIndicator, type IndicatorTone } from '../components/StatusIndicator';
 import { SquadOfferMeter } from '../components/SquadOfferMeter';
+import { StatusIndicator, type IndicatorTone } from '../components/StatusIndicator';
 import { api } from '../services/api';
 import type {
+  DashboardPayload,
   EventConfig,
   Participant,
   PaymentInfo,
   PaymentRecord,
   PaymentStatus,
   PaymentStatusPayload,
-  RegistrationPaymentCondition,
   TeamInfo,
   TicketInfo,
 } from '../types/dashboard';
 import { buildPaymentReceiptPdf, buildReceiptInputFromRecord } from '../utils/pdfReceipt';
+import { loadRazorpayCheckoutScript } from '../utils/razorpay';
 import { getTeamFeeBreakdown } from '../utils/teamPricing';
 
 export interface PaymentViewProps {
@@ -38,60 +33,14 @@ export interface PaymentViewProps {
     note?: string;
     upiId?: string;
   }) => Promise<void>;
+  onPaymentVerified?: (dashboard?: DashboardPayload | null) => void;
   onOpenTicket?: () => void;
-}
-
-function getConditionMeta(
-  registrationStatus: string,
-  paymentStatus: PaymentStatus
-): {
-  condition: RegistrationPaymentCondition;
-  statusLabel:
-    | 'Registration Pending'
-    | 'Payment Pending'
-    | 'Registration Completed – Payment Successful';
-  tone: IndicatorTone;
-  canDownloadReceipt: boolean;
-} {
-  if (registrationStatus !== 'Confirmed') {
-    return {
-      condition: 'REGISTRATION_PENDING',
-      statusLabel: 'Registration Pending',
-      tone: 'pending',
-      canDownloadReceipt: false,
-    };
-  }
-  if (paymentStatus !== 'Verified') {
-    return {
-      condition: 'PAYMENT_PENDING',
-      statusLabel: 'Payment Pending',
-      tone: paymentStatus === 'Rejected' ? 'rejected' : 'pending',
-      canDownloadReceipt: false,
-    };
-  }
-  return {
-    condition: 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL',
-    statusLabel: 'Registration Completed – Payment Successful',
-    tone: 'confirmed',
-    canDownloadReceipt: true,
-  };
 }
 
 function getRecordTone(status: PaymentStatus): IndicatorTone {
   if (status === 'Verified') return 'confirmed';
   if (status === 'Rejected') return 'rejected';
   return 'pending';
-}
-
-function buildUpiUri(upiId: string, amount: number, currency: string, teamCode: string): string {
-  const params = new URLSearchParams({
-    pa: upiId,
-    pn: "HACKUTSAV'27",
-    am: String(amount),
-    cu: currency || 'INR',
-    tn: `HACKUTSAV27 ${teamCode}`,
-  });
-  return `upi://pay?${params.toString()}`;
 }
 
 function resolveDateTimeParts(rec: PaymentRecord): { paymentDate: string; paymentTime: string } {
@@ -124,21 +73,41 @@ function resolveDateTimeParts(rec: PaymentRecord): { paymentDate: string; paymen
   };
 }
 
+function buildUpiUri(upiId: string, amount: number, currency: string, teamCode: string): string {
+  const params = new URLSearchParams({
+    pa: upiId,
+    pn: "HACKUTSAV'27",
+    am: String(amount),
+    cu: currency || 'INR',
+    tn: `HACKUTSAV27 ${teamCode}`,
+  });
+  return `upi://pay?${params.toString()}`;
+}
+
 export const PaymentView: React.FC<PaymentViewProps> = ({
   payment,
+  participant,
   team,
   eventConfig,
   onSubmitPayment,
+  onPaymentVerified,
   onOpenTicket,
 }) => {
   const [serverStatus, setServerStatus] = useState<PaymentStatusPayload | null>(null);
-  const [txRef, setTxRef] = useState('');
-  const [payerUpi, setPayerUpi] = useState('');
-  const [method, setMethod] = useState('UPI Instant Transfer');
-  const [note, setNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [razorpayConfig, setRazorpayConfig] = useState<{
+    enabled: boolean;
+    mode: 'test' | 'live' | 'disabled';
+    keyId: string | null;
+    loaded: boolean;
+  }>({ enabled: false, mode: 'disabled', keyId: null, loaded: false });
+  const [razorpayLoading, setRazorpayLoading] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+
+  // Manual fallback state (shown only when Razorpay is not enabled on the server)
+  const [txRef, setTxRef] = useState('');
+  const [method, setMethod] = useState('UPI Instant Transfer');
+  const [submittingManual, setSubmittingManual] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
 
   const refreshPaymentStatus = async () => {
@@ -146,7 +115,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       const latest = await api.getPaymentStatus();
       setServerStatus(latest);
     } catch {
-      // Fallback cleanly to props already synced by App dashboard payload
+      // Fallback to props already synced by App dashboard payload
     }
   };
 
@@ -154,50 +123,179 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     void refreshPaymentStatus();
   }, [payment.status, payment.registrationStatus, payment.lastUpdated, team?.members.length]);
 
+  useEffect(() => {
+    let active = true;
+    api
+      .getRazorpayConfig()
+      .then((cfg) => {
+        if (active) setRazorpayConfig({ ...cfg, loaded: true });
+      })
+      .catch(() => {
+        if (active) setRazorpayConfig({ enabled: false, mode: 'disabled', keyId: null, loaded: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activePayment = serverStatus?.payment ?? payment;
   const activeTeamName = serverStatus?.teamName ?? team?.name ?? 'REGISTERED TEAM';
   const activeMemberCount = serverStatus?.memberCount ?? Math.max(1, team?.members.length ?? 1);
-  const feeBreakdown = useMemo(
-    () => getTeamFeeBreakdown(activeMemberCount),
-    [activeMemberCount]
-  );
+  const feeBreakdown = useMemo(() => getTeamFeeBreakdown(activeMemberCount), [activeMemberCount]);
 
-  const conditionMeta = useMemo(
-    () => getConditionMeta(activePayment.registrationStatus, activePayment.status),
-    [activePayment.registrationStatus, activePayment.status]
-  );
+  const isPaid =
+    activePayment.registrationStatus === 'Confirmed' && activePayment.status === 'Verified';
 
   const verifiedRecord: PaymentRecord | null = useMemo(() => {
-    if (!conditionMeta.canDownloadReceipt) return null;
+    if (!isPaid) return null;
     if (serverStatus?.verifiedRecord) return serverStatus.verifiedRecord;
     return activePayment.history.find((h) => h.status === 'Verified') ?? null;
-  }, [conditionMeta.canDownloadReceipt, serverStatus?.verifiedRecord, activePayment.history]);
+  }, [isPaid, serverStatus?.verifiedRecord, activePayment.history]);
 
   const receiptInput = useMemo(() => {
     if (!verifiedRecord) return null;
     return buildReceiptInputFromRecord({
       record: verifiedRecord,
       payment: activePayment,
-      team: team
-        ? { ...team, name: activeTeamName }
-        : undefined,
+      team: team ? { ...team, name: activeTeamName } : undefined,
       eventConfig,
     });
   }, [verifiedRecord, activePayment, team, activeTeamName, eventConfig]);
+
+  const isTeamLeader = useMemo(() => {
+    if (!team || !participant) return true;
+    const match = team.members.find(
+      (m) => m.id === participant.id || m.email.toLowerCase() === participant.email.toLowerCase()
+    );
+    return match ? match.isLeader : true;
+  }, [team, participant]);
+
+  const hasPendingManualUtr = activePayment.history.some(
+    (h) => h.status === 'Pending' && !h.transactionRef.startsWith('order_')
+  );
+
+  const visibleHistory = useMemo(
+    () =>
+      activePayment.history.filter((rec) => {
+        if (rec.status === 'Pending' && rec.transactionRef.startsWith('order_')) return false;
+        if (rec.note?.startsWith('Superseded because team size/fee changed')) return false;
+        return true;
+      }),
+    [activePayment.history]
+  );
 
   const upiUri = useMemo(
     () =>
       buildUpiUri(
         activePayment.upiId,
-        activePayment.feePerTeam,
+        feeBreakdown.totalAmount,
         activePayment.currency,
         team?.teamCode || 'HU27'
       ),
-    [activePayment.upiId, activePayment.feePerTeam, activePayment.currency, team?.teamCode]
+    [activePayment.upiId, feeBreakdown.totalAmount, activePayment.currency, team?.teamCode]
   );
 
-  const hasPendingSubmission = activePayment.history.some((h) => h.status === 'Pending');
-  const latestRejectedRecord = activePayment.history.find((h) => h.status === 'Rejected');
+  const handlePayWithRazorpay = async () => {
+    setRazorpayLoading(true);
+    setNotice(null);
+    try {
+      await loadRazorpayCheckoutScript();
+      const order = await api.createRazorpayOrder();
+      const RazorpayCtor = window.Razorpay;
+      if (typeof RazorpayCtor !== 'function') {
+        throw new Error('Checkout failed to initialize. Please retry.');
+      }
+
+      const checkout = new RazorpayCtor({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "HACKUTSAV'27",
+        description: `${order.teamName} (${order.memberCount} member${order.memberCount === 1 ? '' : 's'})`,
+        order_id: order.orderId,
+        prefill: {
+          name: order.prefill.name,
+          email: order.prefill.email,
+          contact: order.prefill.contact,
+        },
+        notes: {
+          team_code: order.teamCode,
+          team_name: order.teamName,
+          member_count: String(order.memberCount),
+        },
+        theme: { color: '#b5122a' },
+        modal: {
+          ondismiss: () => {
+            setRazorpayLoading(false);
+          },
+        },
+        handler: (response) => {
+          void (async () => {
+            try {
+              const verified = await api.verifyRazorpayPayment({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+              if (verified.status) {
+                setServerStatus(verified.status);
+              }
+              onPaymentVerified?.(verified.dashboard);
+              setNotice({
+                text: `Payment verified (${response.razorpay_payment_id}). Your E-Receipt and Gate Pass are ready.`,
+                isError: false,
+              });
+            } catch (err) {
+              setNotice({
+                text:
+                  err instanceof Error
+                    ? err.message
+                    : 'Payment verification failed. Contact support if debited.',
+                isError: true,
+              });
+            } finally {
+              setRazorpayLoading(false);
+            }
+          })();
+        },
+      });
+
+      checkout.on('payment.failed', (evt) => {
+        setRazorpayLoading(false);
+        setNotice({
+          text: evt.error?.description || 'Payment failed or was declined.',
+          isError: true,
+        });
+      });
+
+      checkout.open();
+    } catch (err) {
+      setRazorpayLoading(false);
+      setNotice({
+        text: err instanceof Error ? err.message : 'Unable to start checkout.',
+        isError: true,
+      });
+    }
+  };
+
+  const handleManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingManual(true);
+    setNotice(null);
+    try {
+      await onSubmitPayment({ transactionRef: txRef, method });
+      await refreshPaymentStatus();
+      setTxRef('');
+      setNotice({ text: 'UTR submitted. Verification is pending.', isError: false });
+    } catch (err) {
+      setNotice({
+        text: err instanceof Error ? err.message : 'Unable to submit UTR.',
+        isError: true,
+      });
+    } finally {
+      setSubmittingManual(false);
+    }
+  };
 
   const handleCopyUpi = async () => {
     try {
@@ -209,39 +307,10 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setMessage(null);
-    try {
-      await onSubmitPayment({
-        transactionRef: txRef,
-        method,
-        note,
-        upiId: payerUpi.trim() || undefined,
-      });
-      await refreshPaymentStatus();
-      setTxRef('');
-      setPayerUpi('');
-      setNote('');
-      setMessage({
-        text: 'TRANSACTION REFERENCE RECORDED — PAYMENT REMAINS PENDING UNTIL VERIFIED BY FINANCE DESK.',
-        isError: false,
-      });
-    } catch (err) {
-      setMessage({
-        text: err instanceof Error ? err.message : 'Unable to submit payment reference.',
-        isError: true,
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleDownloadPdf = async () => {
-    if (!conditionMeta.canDownloadReceipt || !receiptInput) return;
+    if (!isPaid || !receiptInput) return;
     setDownloadingPdf(true);
-    setMessage(null);
+    setNotice(null);
     try {
       let blob: Blob;
       let filename: string;
@@ -251,16 +320,13 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         filename = serverPdf.filename;
       } catch (err) {
         const status = (err as Error & { status?: number }).status;
-        if (status === 401 || status === 403) {
-          throw err;
-        }
+        if (status === 401 || status === 403) throw err;
         const pdfBytes = buildPaymentReceiptPdf(receiptInput);
         const copy = new Uint8Array(pdfBytes.byteLength);
         copy.set(pdfBytes);
         blob = new Blob([copy.buffer], { type: 'application/pdf' });
         filename = `HACKUTSAV27-E-Receipt-${receiptInput.receiptNumber}.pdf`;
       }
-
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -270,8 +336,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (err) {
-      setMessage({
-        text: err instanceof Error ? err.message : 'Failed to generate E-Receipt PDF.',
+      setNotice({
+        text: err instanceof Error ? err.message : 'Failed to download E-Receipt PDF.',
         isError: true,
       });
     } finally {
@@ -279,243 +345,66 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     }
   };
 
-  const verifiedDetailsRows: Array<{ sno: string; label: string; value: string }> = useMemo(() => {
+  const verifiedSummary = useMemo(() => {
     if (!verifiedRecord) return [];
     const dt = resolveDateTimeParts(verifiedRecord);
-    const upiDisplay = `${verifiedRecord.id} (${verifiedRecord.upiId || activePayment.upiId})`;
     return [
-      { sno: '01', label: 'Team Name', value: activeTeamName },
-      { sno: '02', label: 'UPI / Transaction ID', value: upiDisplay },
-      {
-        sno: '03',
-        label: 'Amount Paid',
-        value: `${verifiedRecord.currency} ${verifiedRecord.amount.toFixed(2)}`,
-      },
-      { sno: '04', label: 'Number of Members', value: String(activeMemberCount) },
-      {
-        sno: '05',
-        label: 'UTR Number',
-        value: verifiedRecord.utrNumber || verifiedRecord.transactionRef,
-      },
-      { sno: '06', label: 'Payment Date', value: dt.paymentDate },
-      { sno: '07', label: 'Payment Time', value: dt.paymentTime },
+      { label: 'TEAM', value: activeTeamName },
+      { label: 'AMOUNT PAID', value: `${verifiedRecord.currency} ${verifiedRecord.amount.toFixed(2)}` },
+      { label: 'MEMBERS', value: String(activeMemberCount) },
+      { label: 'PAYMENT ID / UTR', value: verifiedRecord.utrNumber || verifiedRecord.transactionRef },
+      { label: 'METHOD', value: verifiedRecord.method },
+      { label: 'DATE & TIME', value: `${dt.paymentDate} · ${dt.paymentTime}` },
     ];
-  }, [verifiedRecord, activePayment.upiId, activeTeamName, activeMemberCount]);
+  }, [verifiedRecord, activeTeamName, activeMemberCount]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* PRIMARY STATUS BANNER: EXACT 3 CONDITIONS */}
-      <MetallicCard
-        featured
-        title="PAYMENT & REGISTRATION STATUS"
-        subtitle={`TEAM: ${activeTeamName} // ${team?.teamCode || "HACKUTSAV'27"}`}
-        icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
-        headerRight={<StatusIndicator label={conditionMeta.statusLabel} tone={conditionMeta.tone} />}
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-          }}
-        >
-          <div style={{ flex: '1 1 360px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div
-              className="hu-metallic-text"
-              style={{ fontSize: 'clamp(1rem, 1.8vw, 1.32rem)', fontWeight: 800, letterSpacing: '0.08em' }}
-            >
-              {conditionMeta.statusLabel}
-            </div>
-
-            {conditionMeta.condition === 'REGISTRATION_PENDING' && (
-              <p style={{ margin: 0, fontSize: '0.76rem', color: '#D8D2C5', lineHeight: 1.58 }}>
-                Your team registration for <strong>{activeTeamName}</strong> is currently incomplete or
-                awaiting registration confirmation. Complete registration and payment verification to unlock
-                your official Payment E-Receipt.
-              </p>
-            )}
-
-            {conditionMeta.condition === 'PAYMENT_PENDING' && (
-              <p style={{ margin: 0, fontSize: '0.76rem', color: '#D8D2C5', lineHeight: 1.58 }}>
-                Registration for <strong>{activeTeamName}</strong> is confirmed, but the required fee of{' '}
-                <strong className="hu-tabular">
-                  {activePayment.currency} {activePayment.feePerTeam}/-
-                </strong>{' '}
-                is still <strong style={{ color: '#E5A93C' }}>Payment Pending</strong>.{' '}
-                {hasPendingSubmission
-                  ? 'Your submitted UTR is awaiting Finance Desk verification.'
-                  : 'Complete the UPI payment below and submit your UTR reference for verification.'}
-              </p>
-            )}
-
-            {conditionMeta.condition === 'REGISTRATION_COMPLETED_PAYMENT_SUCCESSFUL' && (
-              <p style={{ margin: 0, fontSize: '0.76rem', color: '#D8D2C5', lineHeight: 1.58 }}>
-                Team <strong>{activeTeamName}</strong> registration is confirmed and payment of{' '}
-                <strong className="hu-tabular">
-                  {verifiedRecord?.currency || activePayment.currency}{' '}
-                  {(verifiedRecord?.amount ?? activePayment.feePerTeam).toFixed(2)}
-                </strong>{' '}
-                is verified. Your official Payment E-Receipt PDF is ready below.
-              </p>
-            )}
-
-            {latestRejectedRecord && !conditionMeta.canDownloadReceipt && (
-              <div
-                style={{
-                  marginTop: '4px',
-                  padding: '9px 12px',
-                  background: 'rgba(var(--hu-accent-rgb), 0.14)',
-                  border: '1px solid rgba(var(--hu-accent-rgb), 0.55)',
-                  fontSize: '0.68rem',
-                  color: '#FCA5A5',
-                  lineHeight: 1.5,
-                }}
-              >
-                PREVIOUS UTR REJECTED ({latestRejectedRecord.transactionRef}): {latestRejectedRecord.note}
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
-            {conditionMeta.canDownloadReceipt && receiptInput && (
-              <MetallicButton
-                type="button"
-                disabled={downloadingPdf}
-                onClick={() => void handleDownloadPdf()}
-              >
-                {downloadingPdf ? 'Generating PDF...' : 'Download E-Receipt'}
-              </MetallicButton>
-            )}
-            {onOpenTicket && (
-              <MetallicButton size="sm" variant="secondary" type="button" onClick={onOpenTicket}>
-                VIEW GATE PASS
-              </MetallicButton>
-            )}
-          </div>
-        </div>
-      </MetallicCard>
-
-      {/* TEAM REGISTRATION & FEE SUMMARY CARDS */}
-      <div className="hu-two-col">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* PAID STATE: SINGLE CLEAN CONFIRMATION & E-RECEIPT CARD */}
+      {isPaid && verifiedRecord && receiptInput ? (
         <MetallicCard
-          title="TEAM REGISTRATION RECORD"
-          subtitle={`TEAM ID: ${team?.id || serverStatus?.teamId || '—'}`}
-          icon={<IconTicket size={16} color="var(--hu-crimson-bright)" />}
-          headerRight={
-            <StatusIndicator
-              label={
-                activePayment.registrationStatus === 'Confirmed'
-                  ? 'Registration Confirmed'
-                  : 'Registration Pending'
-              }
-              tone={activePayment.registrationStatus === 'Confirmed' ? 'confirmed' : 'pending'}
-            />
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.74rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-              <span style={{ color: '#99969A' }}>TEAM NAME</span>
-              <strong style={{ color: '#F3EFE8', textAlign: 'right' }}>{activeTeamName}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-              <span style={{ color: '#99969A' }}>TEAM CODE</span>
-              <strong className="hu-tabular" style={{ color: '#D8D2C5' }}>
-                {team?.teamCode || '—'}
-              </strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-              <span style={{ color: '#99969A' }}>NUMBER OF MEMBERS</span>
-              <strong className="hu-tabular" style={{ color: '#D8D2C5' }}>
-                {activeMemberCount}
-              </strong>
-            </div>
-          </div>
-        </MetallicCard>
-
-        <MetallicCard
-          title="PAYMENT VERIFICATION STATUS"
-          subtitle={activePayment.verifiedBy}
+          featured
+          title="PAYMENT CONFIRMED"
+          subtitle={`${activeTeamName} // RECEIPT ${receiptInput.receiptNumber}`}
           icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
-          headerRight={<StatusIndicator label={activePayment.status} tone={getRecordTone(activePayment.status)} />}
+          headerRight={<StatusIndicator compact label="VERIFIED" tone="confirmed" />}
         >
           <div
             style={{
               display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'flex-end',
               flexWrap: 'wrap',
-              gap: '12px',
+              gap: '20px',
+              alignItems: 'center',
+              justifyContent: 'space-between',
             }}
-          >
-            <div>
-              <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                TEAM REGISTRATION FEE
-              </div>
-              <div className="hu-metallic-text hu-tabular" style={{ fontSize: '1.38rem', fontWeight: 800 }}>
-                {activePayment.currency} {activePayment.feePerTeam}/-
-              </div>
-              <div style={{ fontSize: '0.62rem', color: feeBreakdown.isFullTeamDiscount ? 'var(--hu-status-confirmed)' : '#99969A', marginTop: '4px', letterSpacing: '0.06em' }}>
-                {feeBreakdown.summaryText}
-              </div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                ACTIVE UTR / REF
-              </div>
-              <div className="hu-tabular" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#D8D2C5' }}>
-                {activePayment.transactionRef}
-              </div>
-            </div>
-          </div>
-
-          <SquadOfferMeter
-            memberCount={activeMemberCount}
-            style={{ marginTop: '14px' }}
-          />
-        </MetallicCard>
-      </div>
-
-      {/* CONDITION C: VERIFIED PAYMENT DETAILS & OFFICIAL E-RECEIPT SECTION */}
-      {conditionMeta.canDownloadReceipt && verifiedRecord && receiptInput && (
-        <>
-          <MetallicCard
-            featured
-            title="VERIFIED PAYMENT DETAILS"
-            subtitle={`RECEIPT NO: ${receiptInput.receiptNumber} // LINKED TO ${activeTeamName}`}
-            icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
-            headerRight={<StatusIndicator label="PAYMENT SUCCESSFUL" tone="confirmed" />}
           >
             <div
               style={{
+                flex: '1 1 380px',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '12px',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                gap: '10px',
               }}
             >
-              {verifiedDetailsRows.map((item) => (
+              {verifiedSummary.map((item) => (
                 <div
-                  key={item.sno}
+                  key={item.label}
                   style={{
-                    padding: '12px 14px',
+                    padding: '11px 13px',
                     background: 'var(--hu-well-bg)',
-                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
+                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.36)',
                   }}
                 >
-                  <div
-                    className="hu-tabular"
-                    style={{ fontSize: '0.56rem', color: '#99969A', letterSpacing: '0.14em' }}
-                  >
-                    {item.sno} // {item.label.toUpperCase()}
+                  <div style={{ fontSize: '0.56rem', color: '#99969A', letterSpacing: '0.14em' }}>
+                    {item.label}
                   </div>
                   <div
                     className="hu-tabular"
                     style={{
-                      fontSize: '0.84rem',
+                      fontSize: '0.82rem',
                       fontWeight: 700,
                       color: '#F3EFE8',
-                      marginTop: '6px',
+                      marginTop: '4px',
                       wordBreak: 'break-word',
                     }}
                   >
@@ -524,334 +413,237 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 </div>
               ))}
             </div>
-          </MetallicCard>
 
-          {/* OFFICIAL E-RECEIPT PREVIEW + DOWNLOAD E-RECEIPT CTA */}
-          <MetallicCard
-            featured
-            title="PAYMENT E-RECEIPT"
-            subtitle={`UNIQUE RECEIPT REFERENCE: ${receiptInput.receiptNumber}`}
-            headerRight={<StatusIndicator label="PAYMENT SUCCESSFUL" tone="confirmed" />}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '16px',
-                  paddingBottom: '14px',
-                  borderBottom: '1px solid rgba(var(--hu-accent-deep-rgb), 0.36)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
-                  <HackUtsavLogo size={46} />
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      className="hu-metallic-text"
-                      style={{ fontSize: '1.08rem', fontWeight: 800, letterSpacing: '0.14em' }}
-                    >
-                      HᴀᴄᴋUᴛsᴀᴠ&apos;27
-                    </div>
-                    <div style={{ fontSize: '0.62rem', color: 'var(--hu-crimson-bright)', fontWeight: 700, letterSpacing: '0.16em' }}>
-                      PAYMENT E-RECEIPT // OFFICIAL RECORD
-                    </div>
-                    <div style={{ fontSize: '0.62rem', color: '#99969A', marginTop: '3px' }}>
-                      {eventConfig?.venue || 'Main Innovation Arena, Tech Campus Block-A'}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    RECEIPT NUMBER
-                  </div>
-                  <div className="hu-tabular" style={{ fontSize: '0.92rem', fontWeight: 800, color: '#F3EFE8' }}>
-                    {receiptInput.receiptNumber}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '18px',
-                  padding: '14px 16px',
-                  background: 'var(--hu-well-bg)',
-                  border: '1px solid rgba(153, 150, 154, 0.22)',
-                }}
-              >
-                <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ fontSize: '0.6rem', fontWeight: 700, color: 'var(--hu-crimson-bright)', letterSpacing: '0.16em' }}>
-                    VERIFICATION AUTHORITY &amp; RECORD
-                  </div>
-                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#F3EFE8' }}>
-                    {receiptInput.verifiedBy}
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#D8D2C5', lineHeight: 1.5 }}>
-                    {receiptInput.note}
-                  </div>
-                  <div style={{ fontSize: '0.68rem', color: '#99969A', marginTop: '4px' }}>
-                    Thank you for registering with HᴀᴄᴋUᴛsᴀᴠ&apos;27.
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                  <QRCodeMatrix value={receiptInput.qrPayload} size={120} />
-                  <span className="hu-tabular" style={{ fontSize: '0.55rem', color: '#99969A', letterSpacing: '0.12em' }}>
-                    {receiptInput.receiptNumber}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                }}
-              >
-                <div style={{ fontSize: '0.68rem', color: '#99969A' }}>
-                  Generates an official printable commercial invoice PDF containing the HᴀᴄᴋUᴛsᴀᴠ&apos;27 logo and verified team details.
-                </div>
-                <MetallicButton
-                  type="button"
-                  disabled={downloadingPdf}
-                  onClick={() => void handleDownloadPdf()}
-                >
-                  {downloadingPdf ? 'Generating PDF...' : 'Download E-Receipt'}
-                </MetallicButton>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+              <QRCodeMatrix value={receiptInput.qrPayload} size={108} />
+              <span className="hu-tabular" style={{ fontSize: '0.55rem', color: '#99969A', letterSpacing: '0.12em' }}>
+                {receiptInput.receiptNumber}
+              </span>
             </div>
-          </MetallicCard>
-        </>
-      )}
+          </div>
 
-      {/* PAYMENT DESK & UTR SUBMISSION (SHOWN WHEN NOT YET VERIFIED) */}
-      {!conditionMeta.canDownloadReceipt && (
-        <div className="hu-two-col">
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '10px',
+              marginTop: '18px',
+              paddingTop: '14px',
+              borderTop: '1px solid rgba(153, 150, 154, 0.2)',
+            }}
+          >
+            <MetallicButton
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => void handleDownloadPdf()}
+            >
+              {downloadingPdf ? 'GENERATING PDF...' : 'DOWNLOAD E-RECEIPT'}
+            </MetallicButton>
+            {onOpenTicket && (
+              <MetallicButton size="sm" variant="secondary" type="button" onClick={onOpenTicket}>
+                VIEW GATE PASS
+              </MetallicButton>
+            )}
+          </div>
+
+          {notice && (
+            <div
+              role="status"
+              style={{
+                marginTop: '12px',
+                padding: '10px 12px',
+                background: notice.isError
+                  ? 'rgba(var(--hu-accent-rgb), 0.14)'
+                  : 'rgba(var(--hu-panel-tint-rgb), 0.55)',
+                border: `1px solid ${
+                  notice.isError
+                    ? 'rgba(var(--hu-accent-rgb), 0.65)'
+                    : 'rgba(216, 210, 197, 0.35)'
+                }`,
+                fontSize: '0.68rem',
+                color: notice.isError ? '#FCA5A5' : '#D8D2C5',
+                lineHeight: 1.45,
+              }}
+            >
+              {notice.text}
+            </div>
+          )}
+        </MetallicCard>
+      ) : (
+        /* UNPAID STATE: FOCUSED CHECKOUT CARD */
+        <>
           <MetallicCard
             featured
-            title="UPI PAYMENT DESK"
-            subtitle="PAY TEAM REGISTRATION FEE & LOG UTR"
+            title="REGISTRATION PAYMENT"
+            subtitle={`${activeTeamName}${team?.teamCode ? ` // ${team.teamCode}` : ''}`}
             icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
+            headerRight={
+              <StatusIndicator
+                compact
+                label={hasPendingManualUtr ? 'PENDING VERIFICATION' : 'UNPAID'}
+                tone={activePayment.status === 'Rejected' ? 'rejected' : 'pending'}
+              />
+            }
           >
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
-                gap: '16px',
+                display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '18px',
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                <QRCodeMatrix value={upiUri} size={168} />
-                <div
-                  className="hu-tabular"
-                  style={{ fontSize: '0.6rem', color: '#99969A', letterSpacing: '0.12em', textAlign: 'center' }}
-                >
-                  SCAN WITH ANY UPI APP // {activePayment.currency} {activePayment.feePerTeam}/-
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.58rem', color: '#99969A', letterSpacing: '0.16em' }}>
+                  AMOUNT DUE
                 </div>
+                <div
+                  className="hu-metallic-text hu-tabular"
+                  style={{ fontSize: 'clamp(1.65rem, 3.2vw, 2.2rem)', fontWeight: 900, lineHeight: 1.15 }}
+                >
+                  ₹{feeBreakdown.totalAmount.toLocaleString('en-IN')}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: '#D8D2C5', marginTop: '4px' }}>
+                  {activeMemberCount} member{activeMemberCount === 1 ? '' : 's'} · ₹
+                  {feeBreakdown.perHeadAmount.toLocaleString('en-IN')} / head
+                </div>
+                {razorpayConfig.enabled && !isTeamLeader && (
+                  <div style={{ fontSize: '0.66rem', color: '#E5A93C', marginTop: '6px' }}>
+                    Only the team leader can complete payment.
+                  </div>
+                )}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
-                <div
-                  style={{
-                    padding: '12px',
-                    background: 'var(--hu-well-bg)',
-                    border: '1px solid rgba(var(--hu-accent-deep-rgb), 0.42)',
-                  }}
-                >
-                  <div style={{ fontSize: '0.56rem', color: '#99969A', letterSpacing: '0.14em' }}>
-                    OFFICIAL UPI ID
-                  </div>
-                  <div
-                    className="hu-tabular"
-                    style={{
-                      fontSize: '0.86rem',
-                      fontWeight: 700,
-                      color: '#F3EFE8',
-                      marginTop: '4px',
-                      wordBreak: 'break-all',
-                    }}
+              {razorpayConfig.enabled && (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
+                  <MetallicButton
+                    type="button"
+                    disabled={razorpayLoading || !isTeamLeader}
+                    onClick={() => void handlePayWithRazorpay()}
                   >
-                    {activePayment.upiId}
+                    {razorpayLoading
+                      ? 'OPENING CHECKOUT...'
+                      : `PAY ₹${feeBreakdown.totalAmount.toLocaleString('en-IN')} →`}
+                  </MetallicButton>
+                  <div style={{ fontSize: '0.6rem', color: '#99969A', letterSpacing: '0.08em' }}>
+                    UPI · Cards · Netbanking · Wallets
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
-                    <MetallicButton size="sm" variant="secondary" type="button" onClick={() => void handleCopyUpi()}>
-                      {copiedUpi ? 'UPI ID COPIED' : 'COPY UPI ID'}
-                    </MetallicButton>
-                    <a
-                      href={upiUri}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '7px 13px',
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        letterSpacing: '0.12em',
-                        textTransform: 'uppercase',
-                        background: 'linear-gradient(135deg, var(--hu-crimson-bright) 0%, var(--hu-crimson) 54%, #520410 100%)',
-                        color: '#F3EFE8',
-                        border: '1px solid rgba(216, 210, 197, 0.35)',
-                        clipPath:
-                          'polygon(0 6px, 6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%)',
-                      }}
-                    >
-                      OPEN UPI APP
-                    </a>
-                  </div>
-                </div>
-
-                <div style={{ fontSize: '0.68rem', color: '#D8D2C5', lineHeight: 1.55 }}>
-                  Submitting a UTR logs your transaction for Finance Desk verification. Status turns{' '}
-                  <strong>Registration Completed – Payment Successful</strong> only after bank settlement is verified.
-                </div>
-              </div>
-            </div>
-          </MetallicCard>
-
-          <MetallicCard
-            title="SUBMIT PAYMENT VERIFICATION DETAILS"
-            subtitle="LINK TRANSACTION & UTR TO YOUR TEAM RECORD"
-            icon={<IconShield size={16} color="var(--hu-crimson-bright)" />}
-          >
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label
-                  htmlFor="hu-payment-utr"
-                  style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '5px', letterSpacing: '0.12em' }}
-                >
-                  UTR NUMBER *
-                </label>
-                <input
-                  id="hu-payment-utr"
-                  className="hu-input hu-tabular"
-                  value={txRef}
-                  onChange={(e) => setTxRef(e.target.value)}
-                  placeholder="e.g. UTR-512398741200"
-                  minLength={6}
-                  disabled={hasPendingSubmission}
-                  required
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hu-payment-upi-id"
-                  style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '5px', letterSpacing: '0.12em' }}
-                >
-                  PAYER UPI / TRANSACTION ID (OPTIONAL)
-                </label>
-                <input
-                  id="hu-payment-upi-id"
-                  className="hu-input"
-                  value={payerUpi}
-                  onChange={(e) => setPayerUpi(e.target.value)}
-                  placeholder={`Defaults to ${activePayment.upiId}`}
-                  disabled={hasPendingSubmission}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hu-payment-method"
-                  style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '5px', letterSpacing: '0.12em' }}
-                >
-                  PAYMENT CHANNEL
-                </label>
-                <select
-                  id="hu-payment-method"
-                  className="hu-select"
-                  value={method}
-                  onChange={(e) => setMethod(e.target.value)}
-                  disabled={hasPendingSubmission}
-                >
-                  <option value="UPI Instant Transfer">UPI Instant Transfer</option>
-                  <option value="NEFT / IMPS Bank Transfer">NEFT / IMPS Bank Transfer</option>
-                  <option value="Debit / Credit Card Gateway">Debit / Credit Card Gateway</option>
-                  <option value="College Sponsor Voucher">College Sponsor Voucher</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hu-payment-note"
-                  style={{ display: 'block', fontSize: '0.62rem', color: '#99969A', marginBottom: '5px', letterSpacing: '0.12em' }}
-                >
-                  REMARKS (OPTIONAL)
-                </label>
-                <input
-                  id="hu-payment-note"
-                  className="hu-input"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Paid via UPI for team registration"
-                  disabled={hasPendingSubmission}
-                />
-              </div>
-
-              <div>
-                <MetallicButton type="submit" disabled={submitting || hasPendingSubmission}>
-                  {hasPendingSubmission
-                    ? 'VERIFICATION IN PROGRESS'
-                    : submitting
-                    ? 'SUBMITTING...'
-                    : 'SUBMIT FOR VERIFICATION'}
-                </MetallicButton>
-              </div>
-
-              {message && (
-                <div
-                  role="status"
-                  style={{
-                    padding: '10px 12px',
-                    background: message.isError ? 'rgba(var(--hu-accent-rgb), 0.14)' : 'rgba(var(--hu-panel-tint-rgb), 0.55)',
-                    border: `1px solid ${message.isError ? 'rgba(var(--hu-accent-rgb), 0.65)' : 'rgba(216, 210, 197, 0.35)'}`,
-                    fontSize: '0.66rem',
-                    color: message.isError ? '#FCA5A5' : '#D8D2C5',
-                    letterSpacing: '0.09em',
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {message.text}
                 </div>
               )}
-            </form>
+            </div>
+
+            {notice && (
+              <div
+                role="status"
+                style={{
+                  marginTop: '14px',
+                  padding: '10px 12px',
+                  background: notice.isError
+                    ? 'rgba(var(--hu-accent-rgb), 0.14)'
+                    : 'rgba(var(--hu-panel-tint-rgb), 0.55)',
+                  border: `1px solid ${
+                    notice.isError
+                      ? 'rgba(var(--hu-accent-rgb), 0.65)'
+                      : 'rgba(216, 210, 197, 0.35)'
+                  }`,
+                  fontSize: '0.68rem',
+                  color: notice.isError ? '#FCA5A5' : '#D8D2C5',
+                  lineHeight: 1.45,
+                }}
+              >
+                {notice.text}
+              </div>
+            )}
+
+            <SquadOfferMeter memberCount={activeMemberCount} style={{ marginTop: '16px' }} />
           </MetallicCard>
-        </div>
+
+          {/* MANUAL FALLBACK: ONLY SHOWN IF RAZORPAY IS DISABLED */}
+          {razorpayConfig.loaded && !razorpayConfig.enabled && (
+            <MetallicCard
+              title="MANUAL UPI PAYMENT"
+              subtitle={activePayment.upiId}
+              icon={<IconPayment size={16} color="var(--hu-crimson-bright)" />}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: '18px',
+                  alignItems: 'center',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                  <QRCodeMatrix value={upiUri} size={156} />
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <MetallicButton size="sm" variant="secondary" type="button" onClick={() => void handleCopyUpi()}>
+                      {copiedUpi ? 'COPIED' : 'COPY UPI ID'}
+                    </MetallicButton>
+                    <MetallicButton size="sm" variant="primary" type="button" onClick={() => { window.location.href = upiUri; }}>
+                      OPEN UPI APP
+                    </MetallicButton>
+                  </div>
+                </div>
+
+                <form onSubmit={handleManualSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div>
+                    <label
+                      htmlFor="hu-payment-utr"
+                      style={{ display: 'block', fontSize: '0.6rem', color: '#99969A', marginBottom: '4px', letterSpacing: '0.12em' }}
+                    >
+                      UTR NUMBER *
+                    </label>
+                    <input
+                      id="hu-payment-utr"
+                      className="hu-input hu-tabular"
+                      value={txRef}
+                      onChange={(e) => setTxRef(e.target.value)}
+                      placeholder="Enter UTR reference"
+                      minLength={6}
+                      disabled={hasPendingManualUtr}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="hu-payment-method"
+                      style={{ display: 'block', fontSize: '0.6rem', color: '#99969A', marginBottom: '4px', letterSpacing: '0.12em' }}
+                    >
+                      METHOD
+                    </label>
+                    <select
+                      id="hu-payment-method"
+                      className="hu-select"
+                      value={method}
+                      onChange={(e) => setMethod(e.target.value)}
+                      disabled={hasPendingManualUtr}
+                    >
+                      <option value="UPI Instant Transfer">UPI Instant Transfer</option>
+                      <option value="NEFT / IMPS Bank Transfer">NEFT / IMPS Bank Transfer</option>
+                      <option value="Debit / Credit Card Gateway">Debit / Credit Card Gateway</option>
+                    </select>
+                  </div>
+                  <MetallicButton type="submit" disabled={submittingManual || hasPendingManualUtr}>
+                    {hasPendingManualUtr
+                      ? 'VERIFICATION PENDING'
+                      : submittingManual
+                      ? 'SUBMITTING...'
+                      : 'SUBMIT UTR'}
+                  </MetallicButton>
+                </form>
+              </div>
+            </MetallicCard>
+          )}
+        </>
       )}
 
-      {/* TEAM TRANSACTION LEDGER (ISOLATED TO REGISTERED TEAM) */}
-      <MetallicCard
-        title="TEAM PAYMENT TRANSACTION HISTORY"
-        subtitle={`RECORDS SCOPED TO ${activeTeamName}`}
-        icon={<IconCalendar size={16} color="var(--hu-crimson-bright)" />}
-      >
-        {activePayment.history.length === 0 ? (
-          <div
-            style={{
-              padding: '18px 14px',
-              textAlign: 'center',
-              background: 'var(--hu-well-bg)',
-              border: '1px solid rgba(153, 150, 154, 0.18)',
-              color: '#D8D2C5',
-              fontSize: '0.74rem',
-              letterSpacing: '0.08em',
-            }}
-          >
-            No payment transaction has been recorded for {activeTeamName} yet.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {activePayment.history.map((rec) => {
+      {/* PAYMENT HISTORY: ONLY SHOWN WHEN MEANINGFUL TRANSACTIONS EXIST */}
+      {visibleHistory.length > 0 && (
+        <MetallicCard title="PAYMENT HISTORY">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {visibleHistory.map((rec) => {
               const dt = resolveDateTimeParts(rec);
               return (
                 <div
@@ -861,21 +653,18 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '12px 14px',
+                    gap: '10px',
+                    padding: '10px 13px',
                     background: 'var(--hu-well-bg)',
-                    border:
-                      rec.status === 'Verified'
-                        ? '1px solid rgba(216, 210, 197, 0.32)'
-                        : '1px solid rgba(153, 150, 154, 0.2)',
+                    border: '1px solid rgba(153, 150, 154, 0.2)',
                   }}
                 >
-                  <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+                  <div style={{ minWidth: 0, flex: '1 1 240px' }}>
                     <div className="hu-tabular" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#D8D2C5' }}>
-                      {rec.id} // {rec.utrNumber || rec.transactionRef} — {rec.currency} {rec.amount.toFixed(2)}
+                      {rec.utrNumber || rec.transactionRef} · {rec.currency} {rec.amount.toFixed(2)}
                     </div>
-                    <div style={{ fontSize: '0.64rem', color: '#99969A', marginTop: '4px', lineHeight: 1.45 }}>
-                      {dt.paymentDate} · {dt.paymentTime} // {rec.method} — {rec.note}
+                    <div style={{ fontSize: '0.62rem', color: '#99969A', marginTop: '3px' }}>
+                      {dt.paymentDate} · {dt.paymentTime} · {rec.method}
                     </div>
                   </div>
                   <StatusIndicator compact label={rec.status} tone={getRecordTone(rec.status)} />
@@ -883,8 +672,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               );
             })}
           </div>
-        )}
-      </MetallicCard>
+        </MetallicCard>
+      )}
     </div>
   );
 };

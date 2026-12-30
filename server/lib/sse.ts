@@ -20,6 +20,10 @@ class SseHub {
   constructor() {
     this.keepaliveTimer = setInterval(() => {
       for (const client of this.clients) {
+        if (client.res.writableEnded || client.res.destroyed) {
+          this.removeClient(client);
+          continue;
+        }
         try {
           client.res.write(': keepalive\n\n');
         } catch {
@@ -45,6 +49,10 @@ class SseHub {
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    req.socket?.setTimeout(0);
+    req.socket?.setNoDelay(true);
+    req.socket?.setKeepAlive(true);
+    res.socket?.setTimeout(0);
     res.flushHeaders?.();
     res.write(`event: connected\ndata: ${JSON.stringify({ serverTimeMs: Date.now() })}\n\n`);
 
@@ -52,9 +60,11 @@ class SseHub {
     this.clients.add(client);
     this.perIpCount.set(ip, currentIpCount + 1);
 
-    req.on('close', () => {
-      this.removeClient(client);
-    });
+    const cleanup = () => this.removeClient(client);
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
     return true;
   }
 

@@ -44,7 +44,16 @@ import {
   resolveTeamMemberCap,
   splitFullName,
 } from '../data/supabaseStore.js';
+import { env } from '../config/env.js';
 import { asyncHandler } from '../lib/errors.js';
+import {
+  createRazorpayOrder,
+  fetchRazorpayPayment,
+  getRazorpayMode,
+  isRazorpayConfigured,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+} from '../lib/razorpay.js';
 import { sseHub } from '../lib/sse.js';
 import { detectSpamText, isDisposableEmail, sanitizeHttpUrl } from '../lib/validation.js';
 import {
@@ -52,6 +61,7 @@ import {
   participantLoginLimiter,
   paymentSubmitLimiter,
   profileUpdateLimiter,
+  razorpayOrderLimiter,
   registerLimiter,
   signupBurstLimiter,
   supportLimiter,
@@ -1380,13 +1390,18 @@ participantRouter.post(
 
     const existingTeamPays = await sbSelect<DbPaymentRow>(
       'payments',
-      `team_id=eq.${team.team_id}&select=payment_id,utr_number,verification_status`
+      `team_id=eq.${team.team_id}&select=payment_id,utr_number,upi_or_transaction_id,verification_status`
     );
     if (existingTeamPays.some((p) => p.utr_number?.toUpperCase() === ref)) {
       res.status(409).json({ error: 'This transaction reference has already been submitted.' });
       return;
     }
-    if (existingTeamPays.filter((p) => p.verification_status === 'pending').length >= 3) {
+    const pendingManualCount = existingTeamPays.filter(
+      (p) =>
+        p.verification_status === 'pending' &&
+        !p.upi_or_transaction_id?.startsWith('order_')
+    ).length;
+    if (pendingManualCount >= 3) {
       res.status(429).json({
         error: 'You already have pending payment submissions awaiting verification.',
       });
@@ -1431,6 +1446,410 @@ participantRouter.post(
     const pub = (await buildParticipantDashboardPayload(user.user_id))!;
     sseHub.broadcastGlobalSync('payments');
     res.json({ payment: pub.payment });
+  })
+);
+
+// ---------------- RAZORPAY CHECKOUT (TEST & LIVE) ----------------
+
+async function finalizeVerifiedRazorpayPayment(params: {
+  payment: DbPaymentRow;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  channelMethod?: string;
+  sourceLabel: string;
+}): Promise<{ alreadyVerified: boolean }> {
+  const { payment, razorpayOrderId, razorpayPaymentId, channelMethod, sourceLabel } = params;
+  if (
+    payment.verification_status === 'verified' &&
+    payment.utr_number === razorpayPaymentId
+  ) {
+    return { alreadyVerified: true };
+  }
+
+  const prevStatus = payment.verification_status;
+  const mode = getRazorpayMode();
+  const modeTag = mode === 'test' ? 'TEST MODE' : 'LIVE';
+  const methodLabel = channelMethod
+    ? `Razorpay (${channelMethod.toUpperCase()})`
+    : 'Razorpay Checkout';
+
+  await sbUpdate('payments', `payment_id=eq.${payment.payment_id}`, {
+    verification_status: 'verified',
+    upi_or_transaction_id: razorpayOrderId,
+    utr_number: razorpayPaymentId,
+    payment_date: new Date().toISOString(),
+    method: methodLabel.slice(0, 80),
+    verified_by_label:
+      mode === 'test' ? 'Razorpay Gateway (Test Mode)' : 'Razorpay Gateway (Auto-Verified)',
+    note: `Auto-verified via ${sourceLabel} [${modeTag}] (${razorpayPaymentId}).`.slice(0, 500),
+  });
+
+  await sbUpdate<DbTeamRow>('teams', `team_id=eq.${payment.team_id}`, {
+    payment_status: 'Verified',
+    registration_status: 'Confirmed',
+  });
+
+  await sbInsert('payment_audit_logs', {
+    audit_code: `PAUD-${crypto.randomInt(100, 9999)}`,
+    payment_id: payment.payment_id,
+    payment_code: payment.payment_code || `PAY-${payment.payment_id}`,
+    previous_status: prevStatus,
+    new_status: 'Verified',
+    admin_username: 'razorpay_gateway',
+    evidence_note: `${sourceLabel} [${modeTag}] order=${razorpayOrderId} payment=${razorpayPaymentId}`,
+  });
+
+  sseHub.broadcastGlobalSync('payments');
+  sseHub.broadcastGlobalSync('teams');
+  return { alreadyVerified: false };
+}
+
+participantRouter.get(
+  '/payment/razorpay/config',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+    const enabled = isRazorpayConfigured();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      enabled,
+      mode: enabled ? getRazorpayMode() : 'disabled',
+      keyId: enabled ? env.razorpayKeyId : null,
+    });
+  })
+);
+
+participantRouter.post(
+  '/payment/razorpay/order',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({
+        error: 'Online Razorpay checkout is not configured yet. Please use manual UPI transfer or try later.',
+      });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Create or join a team before initiating payment.' });
+      return;
+    }
+    if (!myMembership.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can initiate team payment.' });
+      return;
+    }
+
+    if (
+      !consumeLimiter(razorpayOrderLimiter, req, res, {
+        suffix: `team:${myMembership.team_id}`,
+        message: 'Too many checkout attempts for this team.',
+      })
+    ) {
+      return;
+    }
+
+    const team = await sbSelectSingle<DbTeamRow>(
+      'teams',
+      `team_id=eq.${myMembership.team_id}&select=*`
+    );
+    if (!team) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (team.payment_status === 'Verified') {
+      res.status(409).json({ error: 'Team payment has already been verified.' });
+      return;
+    }
+
+    const teamMembers = await sbSelect<DbTeamMemberRow>(
+      'team_members',
+      `team_id=eq.${team.team_id}&select=team_member_id,is_leader,invite_status`
+    );
+    const confirmedMemberCount = Math.min(
+      MAX_TEAM_MEMBERS,
+      Math.max(
+        1,
+        teamMembers.filter((m) => m.invite_status === 'accepted' || m.is_leader).length ||
+          team.team_size ||
+          1
+      )
+    );
+    const expectedFeeAmount = calculateTeamFee(confirmedMemberCount);
+    const mode = getRazorpayMode();
+    const safeTeamCode = (team.team_code || `T${team.team_id}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
+
+    // Check if there is already a reusable pending Razorpay order with the exact same team size & fee
+    const existingPending = await sbSelect<DbPaymentRow>(
+      'payments',
+      `team_id=eq.${team.team_id}&verification_status=eq.pending&select=*&order=payment_id.desc`
+    );
+    const pendingRazorpay = existingPending.filter((p) =>
+      p.upi_or_transaction_id?.startsWith('order_')
+    );
+    const reusable = pendingRazorpay.find(
+      (p) =>
+        Number(p.amount) === expectedFeeAmount &&
+        Number(p.member_count) === confirmedMemberCount
+    );
+
+    if (reusable) {
+      res.json({
+        orderId: reusable.upi_or_transaction_id,
+        amount: Math.round(expectedFeeAmount * 100),
+        amountRupees: expectedFeeAmount,
+        currency: 'INR',
+        keyId: env.razorpayKeyId,
+        mode,
+        teamName: team.team_name,
+        teamCode: team.team_code,
+        memberCount: confirmedMemberCount,
+        prefill: {
+          name: fullNameOf(user),
+          email: user.email || '',
+          contact: user.contact_number || '',
+        },
+      });
+      return;
+    }
+
+    // Mark stale pending Razorpay orders for a different team size as failed so ledger stays clean
+    for (const stale of pendingRazorpay) {
+      await sbUpdate('payments', `payment_id=eq.${stale.payment_id}`, {
+        verification_status: 'failed',
+        note: `Superseded because team size/fee changed to ${confirmedMemberCount} member(s) / ₹${expectedFeeAmount}.`,
+      });
+    }
+
+    const receiptCode = `HU27-${safeTeamCode}-${Date.now().toString(36).slice(-5)}`.slice(0, 40);
+    const order = await createRazorpayOrder({
+      amountInRupees: expectedFeeAmount,
+      currency: 'INR',
+      receipt: receiptCode,
+      notes: {
+        team_id: String(team.team_id),
+        team_code: String(team.team_code || ''),
+        team_name: String(team.team_name || '').slice(0, 120),
+        member_count: String(confirmedMemberCount),
+        leader_user_id: String(user.user_id),
+      },
+    });
+
+    const payCode = `RZP-${crypto.randomInt(1000, 99999)}`;
+    await sbInsert('payments', {
+      payment_code: payCode,
+      team_id: team.team_id,
+      participant_id: user.user_id,
+      payer_name: fullNameOf(user).toUpperCase(),
+      member_count: confirmedMemberCount,
+      amount: expectedFeeAmount,
+      currency: 'INR',
+      upi_or_transaction_id: order.id,
+      utr_number: order.id,
+      payment_date: new Date().toISOString(),
+      verification_status: 'pending',
+      method: 'Razorpay Checkout',
+      note: `Razorpay order created [${mode.toUpperCase()} MODE] awaiting payment completion.`,
+      verified_by_label: 'Awaiting Razorpay Payment',
+    });
+
+    res.json({
+      orderId: order.id,
+      amount: order.amount,
+      amountRupees: expectedFeeAmount,
+      currency: order.currency,
+      keyId: env.razorpayKeyId,
+      mode,
+      teamName: team.team_name,
+      teamCode: team.team_code,
+      memberCount: confirmedMemberCount,
+      prefill: {
+        name: fullNameOf(user),
+        email: user.email || '',
+        contact: user.contact_number || '',
+      },
+    });
+  })
+);
+
+participantRouter.post(
+  '/payment/razorpay/verify',
+  asyncHandler(async (req, res) => {
+    const user = await requireParticipantAuth(req, res);
+    if (!user) return;
+
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({ error: 'Razorpay is not configured on this server.' });
+      return;
+    }
+
+    const myMembership = await sbSelectSingle<DbTeamMemberRow>(
+      'team_members',
+      `user_id=eq.${user.user_id}&select=*`
+    );
+    if (!myMembership) {
+      res.status(404).json({ error: 'Team record not found.' });
+      return;
+    }
+    if (!myMembership.is_leader) {
+      res.status(403).json({ error: 'Only the team leader can verify team payment.' });
+      return;
+    }
+
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body ?? {};
+    const orderId = typeof razorpay_order_id === 'string' ? razorpay_order_id.trim() : '';
+    const paymentId = typeof razorpay_payment_id === 'string' ? razorpay_payment_id.trim() : '';
+    const signature = typeof razorpay_signature === 'string' ? razorpay_signature.trim() : '';
+
+    if (
+      !/^order_[A-Za-z0-9]+$/.test(orderId) ||
+      !/^pay_[A-Za-z0-9]+$/.test(paymentId) ||
+      !/^[a-fA-F0-9]{64}$/.test(signature)
+    ) {
+      res.status(400).json({ error: 'Invalid Razorpay verification payload.' });
+      return;
+    }
+
+    const payment = await sbSelectSingle<DbPaymentRow>(
+      'payments',
+      `upi_or_transaction_id=eq.${encodeURIComponent(orderId)}&team_id=eq.${myMembership.team_id}&select=*`
+    );
+    if (!payment) {
+      res.status(404).json({ error: 'Matching Razorpay order not found for your team.' });
+      return;
+    }
+
+    if (
+      payment.verification_status === 'verified' &&
+      payment.utr_number === paymentId
+    ) {
+      const [statusPayload, dashboardPayload] = await Promise.all([
+        buildTeamPaymentStatusPayload(user.user_id),
+        buildParticipantDashboardPayload(user.user_id),
+      ]);
+      res.json({
+        verified: true,
+        alreadyVerified: true,
+        status: statusPayload,
+        dashboard: dashboardPayload,
+      });
+      return;
+    }
+
+    const validSignature = verifyRazorpayPaymentSignature({
+      orderId,
+      paymentId,
+      signature,
+    });
+    if (!validSignature) {
+      res.status(400).json({ error: 'Payment signature verification failed. Please contact support if money was debited.' });
+      return;
+    }
+
+    // Double-check directly with Razorpay Orders/Payments API (amount, currency, order binding, status)
+    const remotePayment = await fetchRazorpayPayment(paymentId);
+    const expectedPaise = Math.round(Number(payment.amount) * 100);
+    if (
+      remotePayment.order_id !== orderId ||
+      remotePayment.currency !== 'INR' ||
+      remotePayment.amount !== expectedPaise ||
+      (remotePayment.status !== 'captured' && remotePayment.status !== 'authorized')
+    ) {
+      res.status(400).json({
+        error: `Razorpay payment check failed (status: ${remotePayment.status}, amount mismatch or invalid order).`,
+      });
+      return;
+    }
+
+    await finalizeVerifiedRazorpayPayment({
+      payment,
+      razorpayOrderId: orderId,
+      razorpayPaymentId: paymentId,
+      channelMethod: remotePayment.method,
+      sourceLabel: 'Razorpay Checkout Verify',
+    });
+
+    const [statusPayload, dashboardPayload] = await Promise.all([
+      buildTeamPaymentStatusPayload(user.user_id),
+      buildParticipantDashboardPayload(user.user_id),
+    ]);
+
+    res.json({
+      verified: true,
+      alreadyVerified: false,
+      status: statusPayload,
+      dashboard: dashboardPayload,
+    });
+  })
+);
+
+participantRouter.post(
+  '/payment/razorpay/webhook',
+  asyncHandler(async (req, res) => {
+    if (!env.razorpayWebhookSecret) {
+      res.status(503).json({ error: 'Razorpay webhook secret is not configured.' });
+      return;
+    }
+
+    const signature = String(req.headers['x-razorpay-signature'] || '').trim();
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    if (!rawBody || !/^[a-fA-F0-9]{64}$/.test(signature)) {
+      res.status(400).json({ error: 'Missing webhook payload or signature.' });
+      return;
+    }
+
+    if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
+      res.status(401).json({ error: 'Invalid webhook signature.' });
+      return;
+    }
+
+    const eventType = String(req.body?.event || '');
+    if (eventType !== 'payment.captured' && eventType !== 'order.paid') {
+      res.json({ ok: true, ignored: true, event: eventType });
+      return;
+    }
+
+    const paymentEntity = req.body?.payload?.payment?.entity;
+    const orderId = String(paymentEntity?.order_id || req.body?.payload?.order?.entity?.id || '').trim();
+    const paymentId = String(paymentEntity?.id || '').trim();
+    const amountPaise = Number(paymentEntity?.amount || 0);
+    const currency = String(paymentEntity?.currency || 'INR');
+    const channelMethod = typeof paymentEntity?.method === 'string' ? paymentEntity.method : undefined;
+
+    if (!/^order_[A-Za-z0-9]+$/.test(orderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      res.json({ ok: true, ignored: true, reason: 'missing_ids' });
+      return;
+    }
+
+    const payment = await sbSelectSingle<DbPaymentRow>(
+      'payments',
+      `upi_or_transaction_id=eq.${encodeURIComponent(orderId)}&select=*`
+    );
+    if (!payment) {
+      res.json({ ok: true, ignored: true, reason: 'order_not_found' });
+      return;
+    }
+
+    const expectedPaise = Math.round(Number(payment.amount) * 100);
+    if (currency !== 'INR' || amountPaise !== expectedPaise) {
+      res.status(400).json({ error: 'Webhook amount or currency mismatch.' });
+      return;
+    }
+
+    await finalizeVerifiedRazorpayPayment({
+      payment,
+      razorpayOrderId: orderId,
+      razorpayPaymentId: paymentId,
+      channelMethod,
+      sourceLabel: `Razorpay Webhook (${eventType})`,
+    });
+
+    res.json({ ok: true, verified: true });
   })
 );
 

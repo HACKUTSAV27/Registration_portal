@@ -260,6 +260,42 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  getRazorpayConfig: () =>
+    request<{ enabled: boolean; mode: 'test' | 'live' | 'disabled'; keyId: string | null }>(
+      '/api/payment/razorpay/config'
+    ),
+
+  createRazorpayOrder: () =>
+    request<{
+      orderId: string;
+      amount: number;
+      amountRupees: number;
+      currency: string;
+      keyId: string;
+      mode: 'test' | 'live';
+      teamName: string;
+      teamCode: string;
+      memberCount: number;
+      prefill: { name: string; email: string; contact: string };
+    }>('/api/payment/razorpay/order', {
+      method: 'POST',
+    }),
+
+  verifyRazorpayPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    request<{
+      verified: boolean;
+      alreadyVerified: boolean;
+      status: PaymentStatusPayload | null;
+      dashboard: DashboardPayload | null;
+    }>('/api/payment/razorpay/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   toggleScheduleBookmark: (id: string) =>
     request<{ schedule: ScheduleItem[] }>(`/api/schedule/${id}/bookmark`, {
       method: 'PATCH',

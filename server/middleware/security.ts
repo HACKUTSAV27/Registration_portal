@@ -21,6 +21,7 @@ export const participantLoginLimiter = createSlidingRateLimiter(10, 15 * 60 * 10
 export const registerLimiter = createSlidingRateLimiter(15, 15 * 60 * 1000);
 export const passwordChangeLimiter = createSlidingRateLimiter(5, 15 * 60 * 1000);
 export const paymentSubmitLimiter = createSlidingRateLimiter(5, 60 * 60 * 1000);
+export const razorpayOrderLimiter = createSlidingRateLimiter(12, 15 * 60 * 1000);
 export const supportLimiter = createSlidingRateLimiter(6, 15 * 60 * 1000);
 export const teamCreateLimiter = createSlidingRateLimiter(3, 60 * 60 * 1000);
 export const teamJoinLimiter = createSlidingRateLimiter(8, 15 * 60 * 1000);
@@ -73,12 +74,12 @@ export function securityHeadersAndCsrfMiddleware(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      "script-src 'self' https://accounts.google.com/gsi/client",
+      "script-src 'self' https://accounts.google.com/gsi/client https://checkout.razorpay.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
       "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data: blob: https://lh3.googleusercontent.com https://images.shiksha.com",
-      "connect-src 'self' https://accounts.google.com",
-      "frame-src https://accounts.google.com https://www.google.com",
+      "img-src 'self' data: blob: https://lh3.googleusercontent.com https://images.shiksha.com https://cdn.razorpay.com",
+      "connect-src 'self' https://accounts.google.com https://api.razorpay.com https://lumberjack.razorpay.com",
+      "frame-src https://accounts.google.com https://www.google.com https://api.razorpay.com https://checkout.razorpay.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

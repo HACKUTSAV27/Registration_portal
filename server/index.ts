@@ -30,7 +30,16 @@ export function createApp() {
   app.use(corsMiddleware);
   app.use(securityHeadersAndCsrfMiddleware);
   app.use(responseCompressionMiddleware);
-  app.use(express.json({ limit: '128kb' }));
+  app.use(
+    express.json({
+      limit: '128kb',
+      verify: (req, _res, buf) => {
+        if ((req.url || '').includes('/payment/razorpay/webhook')) {
+          (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+        }
+      },
+    })
+  );
 
   // Mount unified domain routers under both /api (existing SPA) and /api/v1 (future clients)
   const apiRouter = Router();

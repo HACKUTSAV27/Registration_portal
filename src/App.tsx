@@ -594,6 +594,13 @@ export const App: React.FC = () => {
                 const res = await api.submitPayment(payload);
                 setData((prev) => (prev ? { ...prev, payment: res.payment } : prev));
               }}
+              onPaymentVerified={(dashboard) => {
+                if (dashboard) {
+                  setData(dashboard);
+                } else {
+                  void loadParticipantDashboard(false);
+                }
+              }}
             />
           )}
 
