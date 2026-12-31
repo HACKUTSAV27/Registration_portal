@@ -174,7 +174,10 @@
   background: rgba(8, 6, 7, 0.98);
   padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
   max-height: calc(100vh - 68px);
+  max-height: calc(100dvh - 64px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .hu-landing .hu-lp-mobile-drawer.is-open {

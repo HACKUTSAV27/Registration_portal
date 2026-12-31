@@ -270,16 +270,18 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
 
   useEffect(() => {
     const onScroll = () => {
-      const y = window.scrollY + 130;
+      const bar = document.querySelector<HTMLElement>('.hu-lp-header-inner');
+      const activationY = window.scrollY + (bar?.offsetHeight ?? 76) + 56;
       let current = 'overview';
       for (const item of NAV_ITEMS) {
         const el = document.getElementById(item.id);
-        if (el && el.offsetTop <= y) {
+        if (el && el.getBoundingClientRect().top + window.scrollY <= activationY) {
           current = item.id;
         }
       }
       setActiveNav(current);
     };
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -320,11 +322,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
     `${aboutPageConfig.venue.name}, ${aboutPageConfig.venue.addressLines.join(', ')}`;
 
   const scrollTo = (id: string) => {
+    const wasDrawerOpen = mobileMenuOpen;
     setActiveNav(id);
     setMobileMenuOpen(false);
-    const header = document.querySelector<HTMLElement>('.hu-lp-header');
-    const offset = (header?.offsetHeight ?? 76) + 8;
-    scrollToSectionById(id, offset);
+    // Measure the fixed top bar itself (.hu-lp-header-inner), never the expanded <header>
+    // wrapper that includes the mobile drawer.
+    const bar = document.querySelector<HTMLElement>('.hu-lp-header-inner');
+    const offset = (bar?.offsetHeight ?? 72) + 8;
+    scrollToSectionById(id, offset, wasDrawerOpen);
   };
 
   const primaryAction = authenticated ? onGoPortal : onGoLogin;

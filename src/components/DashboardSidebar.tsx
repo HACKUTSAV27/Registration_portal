@@ -61,10 +61,13 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   // Lock background page scroll while mobile slide-out drawer is open
   useEffect(() => {
     if (!mobileOpen) return;
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
     };
   }, [mobileOpen]);
   const renderSidebarBody = (isDrawer: boolean) => (
@@ -130,7 +133,19 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         {sectionTitle}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, overflowY: 'auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          WebkitOverflowScrolling: 'touch',
+          touchAction: 'pan-y',
+        }}
+      >
         {navItems.map((item) => {
           const isActive = activeNav === item.id;
           const iconColor = isActive
@@ -154,8 +169,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               key={item.id}
               type="button"
               onClick={() => {
-                onSelectNav(item.id);
                 onCloseMobile();
+                onSelectNav(item.id);
               }}
               aria-current={isActive ? 'page' : undefined}
               className="hu-nav-item"

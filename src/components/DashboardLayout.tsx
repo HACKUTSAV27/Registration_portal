@@ -62,8 +62,17 @@ export function DashboardLayout<T extends string = string>({
   const unreadCount = announcements.filter((a) => !a.read).length;
 
   const handleSelectNav = (next: T) => {
+    const wasMobileDrawerOpen = mobileMenuOpen;
+    setMobileMenuOpen(false);
     onSelectNav(next);
-    scrollPageToTop('auto');
+    if (wasMobileDrawerOpen) {
+      // Wait for drawer unmount & body overflow unlock before resetting viewport scroll
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => scrollPageToTop('auto'));
+      });
+    } else {
+      scrollPageToTop('auto');
+    }
   };
 
   return (

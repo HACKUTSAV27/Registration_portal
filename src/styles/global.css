@@ -7,19 +7,12 @@
 }
 
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 88px;
 }
 
 @media (max-width: 767px) {
   html {
     scroll-padding-top: 74px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
   }
 }
 

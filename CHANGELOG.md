@@ -6,6 +6,13 @@ All tracked changes made to the project from this point forward.
 
 ## [Unreleased]
 
+### 2026-12-31
+- **Mobile Auto-Scroll & Drawer Scroll Fixes**:
+  - Fixed `PublicLandingPage.tsx` `scrollTo()` measuring `.hu-lp-header` (including the open mobile drawer, ~500px+) instead of `.hu-lp-header-inner` (~64–76px), deferred scroll until the drawer closes, and switched the scrollspy threshold from `el.offsetTop` to `getBoundingClientRect().top + window.scrollY`.
+  - Upgraded `src/utils/scroll.ts` so active smooth-scroll arrival guards cancel immediately on user touch/wheel/pointer/scroll-key input (never hijacking thumb scrolling on mobile) and cancel prior animations on rapid taps; forced instant scroll resets to bypass CSS `scroll-behavior`.
+  - Removed global `scroll-behavior: smooth` from `html` (`src/styles/global.css`) so programmatic instant resets on route/tab changes and mobile momentum scrolling don't fight CSS animations.
+  - Added `overscroll-behavior: contain`, `touch-action: pan-y`, and `100dvh` height sizing to `.hu-lp-mobile-drawer` (`src/styles/landing.css`) and `DashboardSidebar.tsx`, and deferred `scrollPageToTop('auto')` in `DashboardLayout.tsx` until after the mobile drawer unmounts and unlocks `body` scroll.
+
 ### 2026-12-30
 - **Streamlined `PaymentView.tsx` (Razorpay-First)**: Removed duplicate status/summary cards, env-var/developer copy, the `TEST MODE` badge/banner, redundant manual UPI/UTR sections when Razorpay is active, the duplicate E-Receipt preview card, and empty/superseded `order_*` draft rows from Payment History (1,118 → ~520 lines). Paid teams see one clean **PAYMENT CONFIRMED** card with receipt QR and **Download E-Receipt** / **View Gate Pass** actions; unpaid teams see one clean **REGISTRATION PAYMENT** card with fee breakdown, `PAY ₹… →` CTA, and `<SquadOfferMeter />` (manual UPI/UTR fallback renders only when Razorpay is disabled).
 
