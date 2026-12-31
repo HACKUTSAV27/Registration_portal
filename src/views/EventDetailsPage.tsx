@@ -194,7 +194,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
       <section className="page-intro" id="top">
         <div className="page-intro-main">
           <div>
-            <p className="organiser-intro">Organised at Sri Chandrasekharendra Saraswathi Viswa Mahavidyalaya (Deemed to be University), in association with Sri Jayendra Saraswathi Computers.</p>
+            <p className="organiser-intro">Organised at Sri Chandrasekharendra Saraswathi Viswa Mahavidyalaya (Deemed to be University)</p>
             <span className="section-index">{displayEventName} / EVENT INFORMATION</span>
             <h1>EVENT <em>DETAILS.</em></h1>
             <p>Explore the essential information for {displayEventName} — key dates, programme, venue and participant guidelines.</p>
@@ -234,7 +234,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section overview-section" id="prizes">
         <div className="section-heading">
-          <div><span className="section-index">PRIZE POOL / REWARDS</span><h2>BUILD BIG.<br /><em>WIN BIG.</em></h2></div>
+          <div><span className="section-index">02 / PRIZE POOL</span><h2>BUILD BIG.<br /><em>WIN BIG.</em></h2></div>
           <p className="section-intro">Compete at HACKUTSAV'27 for a share of the total prize pool of ₹50,000.</p>
         </div>
         <div className="info-grid">
@@ -262,7 +262,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section registration-section" id="registration">
         <div className="section-heading compact-heading">
-          <div><span className="section-index">02 / EVENT DURATION</span><h2>MARK YOUR<br /><em>CALENDAR.</em></h2></div>
+          <div><span className="section-index">03 / EVENT DURATION</span><h2>MARK YOUR<br /><em>CALENDAR.</em></h2></div>
           <p className="section-intro">Key dates currently listed for HACKUTSAV'27. Please check official announcements for any updates.</p>
         </div>
         <div className="date-track">
@@ -275,7 +275,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section schedule-section" id="timeline">
         <div className="section-heading">
-          <div><span className="section-index">03 / EVENT TIME TABLE</span><h2>THE RUN<br /><em>OF SHOW.</em></h2></div>
+          <div><span className="section-index">04 / EVENT TIME TABLE</span><h2>THE RUN<br /><em>OF SHOW.</em></h2></div>
           <p className="section-intro">A clear event timetable will help participants plan each stage. The official session timings have not yet been provided.</p>
         </div>
         <div className="schedule-panel">
@@ -286,25 +286,25 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
             </span>
           </div>
           {scheduleItems.length > 0 ? (
-            <div style={{ padding: '18px 22px', display: 'grid', gap: '10px' }}>
+            <div className="ed-schedule-list">
               {scheduleItems.map((item) => (
                 <div
                   key={item.id}
                   className="ed-schedule-row"
                 >
                   <div>
-                    <div style={{ color: 'var(--bright-crimson)', font: '700 10px Orbitron, sans-serif' }}>
+                    <div className="ed-schedule-time">
                       {item.day} · {item.time}
                     </div>
-                    <div style={{ color: 'var(--muted)', fontSize: '10px', marginTop: '3px' }}>
+                    <div className="ed-schedule-venue">
                       {item.venue}
                     </div>
                   </div>
                   <div>
-                    <div style={{ color: 'var(--silver-highlight)', font: '600 13px Orbitron, sans-serif' }}>
+                    <div className="ed-schedule-title">
                       {item.title}
                     </div>
-                    <div style={{ color: '#aaa2a5', fontSize: '11px', marginTop: '3px' }}>
+                    <div className="ed-schedule-desc">
                       {item.description}
                     </div>
                   </div>
@@ -325,7 +325,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section themes-section" id="themes">
         <div className="section-heading">
-          <div><span className="section-index">04 / CHALLENGE TRACKS</span><h2>CHOOSE YOUR<br /><em>FRONTIER.</em></h2></div>
+          <div><span className="section-index">05 / CHALLENGE TRACKS</span><h2>CHOOSE YOUR<br /><em>FRONTIER.</em></h2></div>
           <p className="section-intro">Explore the nine HACKUTSAV'27 themes and build a solution that creates meaningful impact.</p>
         </div>
         <div className="info-grid themes-grid">
@@ -380,7 +380,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section venue-section" id="venue">
         <div className="section-heading">
-          <div><span className="section-index">04 / VENUE</span><h2>FIND YOUR<br /><em>WAY IN.</em></h2></div>
+          <div><span className="section-index">06 / VENUE</span><h2>FIND YOUR<br /><em>WAY IN.</em></h2></div>
           <p className="section-intro">HACKUTSAV'27 will be hosted at Sri Chandrasekharendra Saraswathi Viswa Mahavidyalaya in Enathur, Tamil Nadu.</p>
         </div>
         <div className="venue-panel venue-photo-panel">
@@ -402,7 +402,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section guidelines-section" id="guidelines">
         <div className="section-heading compact-heading">
-          <div><span className="section-index">05 / PARTICIPANT INFORMATION</span><h2>KNOW BEFORE<br /><em>YOU BUILD.</em></h2></div>
+          <div><span className="section-index">07 / PARTICIPANT INFORMATION</span><h2>KNOW BEFORE<br /><em>YOU BUILD.</em></h2></div>
           <p className="section-intro">Please read all 15 event rules and participant responsibilities carefully before attending HACKUTSAV'27.</p>
         </div>
         <div className="guideline-list">
@@ -427,7 +427,7 @@ export const EventDetailsPage: React.FC<EventDetailsPageProps> = ({
 
       <section className="section event-contact-section" id="contact">
         <div className="section-heading compact-heading">
-          <div><span className="section-index">06 / EVENT SUPPORT</span><h2>REACH OUR<br /><em>TEAM.</em></h2></div>
+          <div><span className="section-index">08 / EVENT SUPPORT</span><h2>REACH OUR<br /><em>TEAM.</em></h2></div>
           <p className="section-intro">Have questions about HACKUTSAV'27? Contact the organising team using the details below.</p>
         </div>
         <article className="event-contact-card">

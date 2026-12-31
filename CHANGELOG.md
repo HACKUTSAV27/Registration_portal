@@ -7,6 +7,10 @@ All tracked changes made to the project from this point forward.
 ## [Unreleased]
 
 ### 2026-12-31
+- **About Page (`EventDetailsPage.tsx` / `event-details.css`) Styling Overhaul**:
+  - Rebuilt `src/styles/event-details.css` cleanly (1,019 → ~650 flat, conflict-free lines) removing dead `.event-countdown`/`.hero`/`.ambient` layers and nested `&` selectors.
+  - Aligned typography (`Orbitron` headings/labels + `DM Sans` body copy), crimson/cream Dark Mode, and Warm Alabaster/Pearl + Brand Crimson Light Mode with `landing.css`; transparent standalone background lets `GlobalBackground` show through cleanly in both modes.
+  - Fixed colliding `.card-foot` positioning, empty 3rd `.guideline-row` column and missing padding, orphan Themes footer bar, cramped tablet 3-column grids (`3 → 2 → 1`), off-brand brown contact labels (`#c58b68` → crimson), inline `#aaa2a5` schedule text contrast, and sequential `01`–`08` section numbering (fixing duplicate `04 /`).
 - **Mobile Auto-Scroll & Drawer Scroll Fixes**:
   - Fixed `PublicLandingPage.tsx` `scrollTo()` measuring `.hu-lp-header` (including the open mobile drawer, ~500px+) instead of `.hu-lp-header-inner` (~64–76px), deferred scroll until the drawer closes, and switched the scrollspy threshold from `el.offsetTop` to `getBoundingClientRect().top + window.scrollY`.
   - Upgraded `src/utils/scroll.ts` so active smooth-scroll arrival guards cancel immediately on user touch/wheel/pointer/scroll-key input (never hijacking thumb scrolling on mobile) and cancel prior animations on rapid taps; forced instant scroll resets to bypass CSS `scroll-behavior`.
